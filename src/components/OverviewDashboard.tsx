@@ -55,8 +55,8 @@ export function OverviewDashboard({
     !analysis.candidateProfile
   ) {
     return (
-      <div className="rounded-2xl border border-zinc-200/80 dark:border-white/10 bg-white/85 dark:bg-white/[0.02] backdrop-blur-md transition-colors duration-200 hover:border-zinc-300 dark:hover:border-white/20 p-10 text-center max-w-xl mx-auto mt-8">
-        <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+      <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-xs p-8 sm:p-10 text-center max-w-xl mx-auto mt-8">
+        <h2 className="text-lg font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
           Analysis data unavailable
         </h2>
         <p className="mt-1.5 text-sm text-zinc-600 dark:text-zinc-400">
@@ -65,8 +65,9 @@ export function OverviewDashboard({
         <button
           type="button"
           onClick={onStartNewScan}
-          className="mt-5 inline-flex items-center gap-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 px-4 py-2 text-sm font-medium text-white transition-colors cursor-pointer"
+          className="mt-5 inline-flex items-center gap-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 px-4 py-2 text-sm font-medium text-white transition-colors duration-150 shadow-xs cursor-pointer"
         >
+          <FilePlus2 className="h-4 w-4" />
           New Resume Scan
         </button>
       </div>
@@ -83,33 +84,38 @@ export function OverviewDashboard({
   } = analysis;
 
   const subScoreList = [
-    atsReadiness.subScores.sectionCompleteness,
-    atsReadiness.subScores.actionVerbs,
-    atsReadiness.subScores.quantifiedImpact,
-    atsReadiness.subScores.formattingReadability,
+    atsReadiness?.subScores?.sectionCompleteness,
+    atsReadiness?.subScores?.actionVerbs,
+    atsReadiness?.subScores?.quantifiedImpact,
+    atsReadiness?.subScores?.formattingReadability,
   ].filter(Boolean);
 
-  const topRole = careerMatches[0];
-  const totalStudyHours = upskillingRoadmap.reduce((sum, w) => sum + (w.estimatedHours || 0), 0);
-  const matchedKeywords = jobMatch.matchedKeywords ?? [];
-  const missingKeywords = jobMatch.missingKeywords ?? [];
-  const improvementTips = atsReadiness.improvementTips ?? [];
-  const categorizedSkills = candidateProfile.categorizedSkills ?? [];
+  const topRole = careerMatches?.[0];
+  const totalStudyHours = (upskillingRoadmap ?? []).reduce(
+    (sum, w) => sum + (w?.estimatedHours ?? 0),
+    0
+  );
+  const matchedKeywords = jobMatch?.matchedKeywords ?? [];
+  const missingKeywords = jobMatch?.missingKeywords ?? [];
+  const improvementTips = atsReadiness?.improvementTips ?? [];
+  const categorizedSkills = candidateProfile?.categorizedSkills ?? [];
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {/* Header summary strip */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
             <span>{fileName}</span>
             <span aria-hidden="true">·</span>
-            <span>{candidateProfile.experienceLevel}</span>
+            <span>{candidateProfile?.experienceLevel || 'Candidate'}</span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono tabular-nums">{candidateProfile.yearsOfExperience} yrs experience</span>
+            <span className="font-mono tabular-nums">
+              {candidateProfile?.yearsOfExperience ?? 0} yrs experience
+            </span>
           </div>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
-            {candidateProfile.fullName} — Analysis Overview
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
+            {candidateProfile?.fullName || 'Candidate'} — Analysis Overview
           </h1>
         </div>
 
@@ -118,7 +124,7 @@ export function OverviewDashboard({
             <button
               type="button"
               onClick={onExportPdf}
-              className="lg:hidden inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white/80 dark:bg-zinc-900/75 px-3 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="lg:hidden inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors duration-150 shadow-xs whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Download className="h-3.5 w-3.5 text-indigo-500" />
               PDF
@@ -128,7 +134,7 @@ export function OverviewDashboard({
             <button
               type="button"
               onClick={onExportMarkdown}
-              className="lg:hidden inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white/80 dark:bg-zinc-900/75 px-3 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="lg:hidden inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors duration-150 shadow-xs whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Download className="h-3.5 w-3.5" />
               MD
@@ -138,7 +144,7 @@ export function OverviewDashboard({
             <button
               type="button"
               onClick={onExportJson}
-              className="lg:hidden inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white/80 dark:bg-zinc-900/75 px-3 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="lg:hidden inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors duration-150 shadow-xs whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Download className="h-3.5 w-3.5" />
               JSON
@@ -147,7 +153,7 @@ export function OverviewDashboard({
           <button
             type="button"
             onClick={onStartNewScan}
-            className="inline-flex items-center gap-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white/80 dark:bg-zinc-900/75 backdrop-blur-sm px-4 py-2 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-4 py-2 text-sm font-medium text-zinc-800 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors duration-150 shadow-xs whitespace-nowrap shrink-0 cursor-pointer"
           >
             <FilePlus2 className="h-4 w-4 text-indigo-500" />
             New Resume Scan
@@ -157,56 +163,56 @@ export function OverviewDashboard({
 
       {/* Compact 4-Metric Executive Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-2xl border border-zinc-200/80 dark:border-white/10 bg-white/85 dark:bg-white/[0.02] backdrop-blur-md transition-colors duration-200 hover:border-zinc-300 dark:hover:border-white/20 px-5 py-4">
+        <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-xs p-5">
           <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400">ATS Readiness</div>
-          <div className="mt-1.5 flex items-baseline justify-between gap-2">
-            <span className="font-mono text-2xl font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
-              {atsReadiness.overallScore}
+          <div className="mt-2 flex items-baseline justify-between gap-2">
+            <span className="font-mono text-2xl font-semibold tabular-nums text-zinc-900 dark:text-zinc-50">
+              {atsReadiness?.overallScore ?? 0}
               <span className="text-sm font-normal text-zinc-500">/100</span>
             </span>
             <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400 truncate">
-              {atsReadiness.verdict}
+              {atsReadiness?.verdict || 'Evaluated'}
             </span>
           </div>
         </div>
 
-        <div className="rounded-2xl border border-zinc-200/80 dark:border-white/10 bg-white/85 dark:bg-white/[0.02] backdrop-blur-md transition-colors duration-200 hover:border-zinc-300 dark:hover:border-white/20 px-5 py-4">
+        <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-xs p-5">
           <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
-            {jobMatch.hasCustomJobDescription ? 'JD Match Score' : 'Top Role Match'}
+            {jobMatch?.hasCustomJobDescription ? 'JD Match Score' : 'Top Role Match'}
           </div>
-          <div className="mt-1.5 flex items-baseline justify-between gap-2">
+          <div className="mt-2 flex items-baseline justify-between gap-2">
             <span className="font-mono text-2xl font-semibold tabular-nums text-indigo-600 dark:text-indigo-400">
-              {jobMatch.score}%
+              {jobMatch?.score ?? 0}%
             </span>
             <span className="text-xs text-zinc-500 dark:text-zinc-400 truncate max-w-[140px]">
-              {jobMatch.targetLabel}
+              {jobMatch?.targetLabel || 'Target Role'}
             </span>
           </div>
         </div>
 
-        <div className="rounded-2xl border border-zinc-200/80 dark:border-white/10 bg-white/85 dark:bg-white/[0.02] backdrop-blur-md transition-colors duration-200 hover:border-zinc-300 dark:hover:border-white/20 px-5 py-4">
+        <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-xs p-5">
           <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Best Career Fit</div>
-          <div className="mt-1.5 flex items-baseline justify-between gap-2">
-            <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-              {topRole ? topRole.roleTitle : jobMatch.targetLabel}
+          <div className="mt-2 flex items-baseline justify-between gap-2">
+            <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-50 truncate">
+              {topRole?.roleTitle || jobMatch?.targetLabel || 'Role Match'}
             </span>
             {topRole && (
               <span className="font-mono text-xs font-semibold tabular-nums text-emerald-600 dark:text-emerald-400 shrink-0">
-                {topRole.matchPercentage}%
+                {topRole.matchPercentage ?? 0}%
               </span>
             )}
           </div>
         </div>
 
-        <div className="rounded-2xl border border-zinc-200/80 dark:border-white/10 bg-white/85 dark:bg-white/[0.02] backdrop-blur-md transition-colors duration-200 hover:border-zinc-300 dark:hover:border-white/20 px-5 py-4">
+        <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-xs p-5">
           <div className="text-xs font-medium text-zinc-500 dark:text-zinc-400">Upskilling Plan</div>
-          <div className="mt-1.5 flex items-baseline justify-between gap-2">
-            <span className="font-mono text-2xl font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+          <div className="mt-2 flex items-baseline justify-between gap-2">
+            <span className="font-mono text-2xl font-semibold tabular-nums text-zinc-900 dark:text-zinc-50">
               {totalStudyHours}
               <span className="text-sm font-normal text-zinc-500"> hrs</span>
             </span>
             <span className="text-xs text-zinc-500 dark:text-zinc-400 font-mono tabular-nums">
-              {upskillingRoadmap.length} weeks
+              {upskillingRoadmap?.length ?? 0} weeks
             </span>
           </div>
         </div>
@@ -215,12 +221,12 @@ export function OverviewDashboard({
       {/* Dual Scoring Dashboard */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         {/* ATS Readiness Card */}
-        <section className="xl:col-span-6 rounded-2xl border border-zinc-200/80 dark:border-white/10 bg-white/85 dark:bg-white/[0.02] backdrop-blur-md transition-colors duration-200 hover:border-zinc-300 dark:hover:border-white/20 p-6 flex flex-col justify-between gap-6">
+        <section className="xl:col-span-6 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-xs p-6 flex flex-col justify-between gap-6">
           <CircularGauge
-            score={atsReadiness.overallScore}
+            score={atsReadiness?.overallScore ?? 0}
             label="ATS Readiness Score"
-            subtitle={atsReadiness.verdict}
-            accent={atsReadiness.overallScore >= 75 ? 'emerald' : atsReadiness.overallScore >= 55 ? 'indigo' : 'amber'}
+            subtitle={atsReadiness?.verdict || 'Evaluated'}
+            accent={(atsReadiness?.overallScore ?? 0) >= 75 ? 'emerald' : (atsReadiness?.overallScore ?? 0) >= 55 ? 'indigo' : 'amber'}
           />
 
           <div className="border-t border-zinc-200 dark:border-zinc-800 pt-5 space-y-4">
@@ -230,26 +236,26 @@ export function OverviewDashboard({
             <div className="space-y-3.5">
               {subScoreList.map((sub) => {
                 const barColor =
-                  sub.score >= 80
+                  (sub?.score ?? 0) >= 80
                     ? 'bg-emerald-500'
-                    : sub.score >= 60
+                    : (sub?.score ?? 0) >= 60
                       ? 'bg-indigo-500'
                       : 'bg-amber-500';
                 return (
                   <div key={sub.label} className="space-y-1.5">
                     <div className="flex items-center justify-between text-sm">
-                      <span className="font-medium text-zinc-800 dark:text-zinc-200">{sub.label}</span>
+                      <span className="font-medium text-zinc-800 dark:text-zinc-100">{sub.label}</span>
                       <span className="font-mono text-xs font-semibold tabular-nums text-zinc-700 dark:text-zinc-300">
-                        {sub.score}/100
+                        {sub.score ?? 0}/100
                       </span>
                     </div>
                     <div className="h-2 w-full rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden">
                       <div
                         className={`h-full rounded-full ${barColor} transition-all duration-500`}
-                        style={{ width: `${Math.max(0, Math.min(100, sub.score))}%` }}
+                        style={{ width: `${Math.max(0, Math.min(100, sub.score ?? 0))}%` }}
                       />
                     </div>
-                    <p className="text-xs text-zinc-500 dark:text-zinc-400">{sub.feedback}</p>
+                    <p className="text-xs text-zinc-600 dark:text-zinc-400">{sub.feedback}</p>
                   </div>
                 );
               })}
@@ -274,20 +280,20 @@ export function OverviewDashboard({
         </section>
 
         {/* Job / Role Match Card + Keywords */}
-        <section className="xl:col-span-6 rounded-2xl border border-zinc-200/80 dark:border-white/10 bg-white/85 dark:bg-white/[0.02] backdrop-blur-md transition-colors duration-200 hover:border-zinc-300 dark:hover:border-white/20 p-6 flex flex-col justify-between gap-6">
+        <section className="xl:col-span-6 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-xs p-6 flex flex-col justify-between gap-6">
           <div className="space-y-4">
             <CircularGauge
-              score={jobMatch.score}
+              score={jobMatch?.score ?? 0}
               label="Job / Role Match Score"
               subtitle={
-                jobMatch.hasCustomJobDescription
-                  ? `Measured against target JD: ${jobMatch.targetLabel}`
-                  : `Measured against #1 recommended role: ${jobMatch.targetLabel}`
+                jobMatch?.hasCustomJobDescription
+                  ? `Measured against target JD: ${jobMatch?.targetLabel || 'Target Role'}`
+                  : `Measured against #1 recommended role: ${jobMatch?.targetLabel || 'Target Role'}`
               }
-              accent={jobMatch.score >= 75 ? 'emerald' : 'indigo'}
+              accent={(jobMatch?.score ?? 0) >= 75 ? 'emerald' : 'indigo'}
             />
             <p className="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed border-t border-zinc-200 dark:border-zinc-800 pt-4">
-              {jobMatch.summary}
+              {jobMatch?.summary || ''}
             </p>
           </div>
 
@@ -348,15 +354,15 @@ export function OverviewDashboard({
             <button
               type="button"
               onClick={() => onNavigateTab('careers')}
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:underline transition-colors duration-150 cursor-pointer"
             >
-              Explore Top 3 Career Matches & Radar
+              Explore Top 3 Career Matches &amp; Radar
               <ArrowRight className="h-4 w-4" />
             </button>
             <button
               type="button"
               onClick={() => onNavigateTab('roadmap')}
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-zinc-700 dark:text-zinc-300 hover:text-indigo-500 cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-zinc-700 dark:text-zinc-300 hover:text-indigo-500 transition-colors duration-150 cursor-pointer"
             >
               View 4-Week Roadmap
               <ArrowRight className="h-4 w-4" />
@@ -366,30 +372,30 @@ export function OverviewDashboard({
       </div>
 
       {/* Candidate Profile Summary Card */}
-      <section className="rounded-2xl border border-zinc-200/80 dark:border-white/10 bg-white/85 dark:bg-white/[0.02] backdrop-blur-md transition-colors duration-200 hover:border-zinc-300 dark:hover:border-white/20 p-6 space-y-6">
+      <section className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-xs p-6 space-y-6">
         <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4 border-b border-zinc-200 dark:border-zinc-800 pb-5">
           <div className="space-y-1.5">
             <div className="flex items-center gap-2 text-sm font-medium text-indigo-600 dark:text-indigo-400">
               <User className="h-4 w-4" />
               <span>Candidate Profile</span>
             </div>
-            <h2 className="text-xl font-semibold text-zinc-900 dark:text-zinc-100">
-              {candidateProfile.headline}
+            <h2 className="text-xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
+              {candidateProfile?.headline || 'Candidate Profile'}
             </h2>
             <p className="text-sm text-zinc-600 dark:text-zinc-400 max-w-3xl">
-              {candidateProfile.locationOrSummary}
+              {candidateProfile?.locationOrSummary || ''}
             </p>
           </div>
 
           <div className="flex flex-col sm:flex-row md:flex-col gap-2 text-xs text-zinc-600 dark:text-zinc-400 shrink-0">
             <div className="inline-flex items-center gap-2">
               <GraduationCap className="h-4 w-4 text-zinc-400 shrink-0" />
-              <span>{candidateProfile.educationSummary}</span>
+              <span>{candidateProfile?.educationSummary || 'Education extracted'}</span>
             </div>
             <div className="inline-flex items-center gap-2">
               <MapPin className="h-4 w-4 text-zinc-400 shrink-0" />
               <span className="font-mono tabular-nums">
-                {candidateProfile.yearsOfExperience} yrs · {candidateProfile.experienceLevel}
+                {candidateProfile?.yearsOfExperience ?? 0} yrs · {candidateProfile?.experienceLevel || 'Unspecified'}
               </span>
             </div>
           </div>
@@ -397,15 +403,15 @@ export function OverviewDashboard({
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
           {categorizedSkills.map((group) => (
-            <div key={group.category} className="space-y-2.5">
+            <div key={group?.category || 'skills'} className="space-y-2.5">
               <h3 className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
-                {group.category}
+                {group?.category || 'Skills'}
               </h3>
               <div className="flex flex-wrap gap-1.5">
-                {(group.skills ?? []).map((skill) => (
+                {(group?.skills ?? []).map((skill) => (
                   <span
                     key={skill}
-                    className="rounded-md border border-zinc-200 dark:border-zinc-700/80 bg-zinc-50 dark:bg-zinc-800/70 px-2.5 py-1 text-xs text-zinc-800 dark:text-zinc-200"
+                    className="rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-2.5 py-1 text-xs text-zinc-800 dark:text-zinc-200"
                   >
                     {skill}
                   </span>
@@ -417,10 +423,10 @@ export function OverviewDashboard({
       </section>
 
       {/* STAR-Method Bullet Point Impact Improver */}
-      <section className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 space-y-6">
+      <section className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-xs p-6 space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-4 border-b border-zinc-200 dark:border-zinc-800 pb-4">
           <div>
-            <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+            <h2 className="text-lg font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
               STAR-Method Bullet Point Impact Improver
             </h2>
             <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
@@ -434,7 +440,7 @@ export function OverviewDashboard({
 
         <div className="divide-y divide-zinc-200 dark:divide-zinc-800">
           {starRewrites.map((item, idx) => {
-            const rewriteId = item.id || String(idx);
+            const rewriteId = item?.id || String(idx);
             const isCopied = copiedId === rewriteId;
             return (
               <div key={rewriteId} className="py-5 first:pt-0 last:pb-0 space-y-4">
@@ -445,16 +451,16 @@ export function OverviewDashboard({
                     </span>
                     <span aria-hidden="true">·</span>
                     <span className="font-medium text-zinc-700 dark:text-zinc-300">
-                      {item.sectionContext}
+                      {item?.sectionContext || 'Experience'}
                     </span>
                     <span aria-hidden="true">·</span>
-                    <span>{item.impactFocus}</span>
+                    <span>{item?.impactFocus || 'Impact'}</span>
                   </div>
 
                   <button
                     type="button"
-                    onClick={() => handleCopyRewrite(rewriteId, item.upgradedBullet)}
-                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    onClick={() => handleCopyRewrite(rewriteId, item?.upgradedBullet || '')}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
                       isCopied
                         ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                         : 'border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700'
@@ -475,12 +481,12 @@ export function OverviewDashboard({
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                  <div className="rounded-lg bg-zinc-50 dark:bg-zinc-950/60 p-4 border border-zinc-200 dark:border-zinc-800">
+                  <div className="rounded-lg bg-zinc-50 dark:bg-zinc-950 p-4 border border-zinc-200 dark:border-zinc-800">
                     <div className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">
                       Original Bullet
                     </div>
                     <p className="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
-                      {item.originalBullet}
+                      {item?.originalBullet || ''}
                     </p>
                   </div>
 
@@ -488,15 +494,15 @@ export function OverviewDashboard({
                     <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 mb-1.5">
                       STAR-Upgraded Rewrite
                     </div>
-                    <p className="text-sm text-zinc-900 dark:text-zinc-100 font-medium leading-relaxed">
-                      {item.upgradedBullet}
+                    <p className="text-sm text-zinc-900 dark:text-zinc-50 font-medium leading-relaxed">
+                      {item?.upgradedBullet || ''}
                     </p>
                   </div>
                 </div>
 
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                <p className="text-xs text-zinc-600 dark:text-zinc-400">
                   <span className="font-semibold text-zinc-700 dark:text-zinc-300">Why it works:</span>{' '}
-                  {item.rationale}
+                  {item?.rationale || ''}
                 </p>
               </div>
             );

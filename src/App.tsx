@@ -11,12 +11,25 @@ import {
   Sun,
 } from 'lucide-react';
 import type { AnalysisHistoryItem, ResumeAnalysisResult } from './types/analysis';
+import type { AuthUser } from './types/auth';
 import { UploadWorkspace } from './components/UploadWorkspace';
 import { OverviewDashboard } from './components/OverviewDashboard';
 import { CareerMatchesTab } from './components/CareerMatchesTab';
 import { SkillRoadmapTab } from './components/SkillRoadmapTab';
 import { InterviewPrepTab } from './components/InterviewPrepTab';
 import { HistoryTab } from './components/HistoryTab';
+import {
+  AuthFallbackBanner,
+  type AuthFallbackState,
+  HeaderAccountControl,
+} from './components/HeaderAccountControl';
+import {
+  isPopupBlockedError,
+  isUserCancelledError,
+  signInWithGoogle,
+  signOutFromFirebase,
+  subscribeToAuthChanges,
+} from './lib/firebase';
 import {
   exportAnalysisAsJson,
   exportAnalysisAsMarkdown,
@@ -37,6 +50,21 @@ const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: React.ComponentType<{ 
   { id: 'history', label: 'History', icon: HistoryIcon },
 ];
 
+function loadInitialHistory(): AnalysisHistoryItem[] {
+  try {
+    const raw = localStorage.getItem(HISTORY_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed.filter(isValidHistoryItem);
+      }
+    }
+  } catch {
+    // Ignore corrupt storage
+  }
+  return [];
+}
+
 export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('analyze');
   const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
@@ -49,44 +77,27 @@ export default function App() {
     return true;
   });
 
-  const [history, setHistory] = useState<AnalysisHistoryItem[]>(() => {
-    try {
-      const raw = localStorage.getItem(HISTORY_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          return parsed.filter(isValidHistoryItem);
-        }
-      }
-    } catch {
-      // Ignore corrupt storage
-    }
-    return [];
-  });
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [isSigningIn, setIsSigningIn] = useState(false);
+  const [authBanner, setAuthBanner] = useState<AuthFallbackState | null>(null);
 
-  const [activeScanId, setActiveScanId] = useState<string | null>(() => {
-    try {
-      const raw = localStorage.getItem(HISTORY_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          const valid = parsed.filter(isValidHistoryItem);
-          if (valid.length > 0) {
-            return valid[0].id;
-          }
-        }
-      }
-    } catch {
-      // Ignore
-    }
-    return null;
-  });
-
-  const [showUploader, setShowUploader] = useState<boolean>(() => {
-    return activeScanId === null;
-  });
+  const [history, setHistory] = useState<AnalysisHistoryItem[]>(() => loadInitialHistory());
+  const [activeScanId, setActiveScanId] = useState<string | null>(() => history[0]?.id ?? null);
+  const [showUploader, setShowUploader] = useState<boolean>(() => activeScanId === null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    const unsubscribe = subscribeToAuthChanges((nextUser) => {
+      setUser(nextUser);
+      setAuthReady(true);
+      if (nextUser) {
+        setAuthBanner(null);
+      }
+    });
+    return unsubscribe;
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -110,9 +121,68 @@ export default function App() {
     }
   }, [history]);
 
-  const activeScan = history.find((item) => item.id === activeScanId) || null;
+  const handleGoogleSignIn = async () => {
+    if (isSigningIn) return;
+    setIsSigningIn(true);
+    setAuthBanner(null);
+    const startedAt = Date.now();
+
+    try {
+      const signedInUser = await signInWithGoogle();
+      setUser(signedInUser);
+    } catch (error: unknown) {
+      const elapsed = Date.now() - startedAt;
+      if (isUserCancelledError(error) && elapsed >= 350) {
+        return;
+      }
+
+      const rawMessage =
+        error instanceof Error ? error.message : 'Unable to open Google sign-in popup.';
+
+      if (isPopupBlockedError(error) || (isUserCancelledError(error) && elapsed < 350)) {
+        setAuthBanner({
+          message:
+            'Your browser or preview iframe blocked the third-party Google sign-in popup. Open the app in a full browser tab to sign in with Google, or continue instantly with a preview demo account.',
+          allowDemoFallback: true,
+        });
+      } else {
+        setAuthBanner({
+          message: `Google sign-in could not complete (${rawMessage}). You can retry or continue with a preview demo account.`,
+          allowDemoFallback: true,
+        });
+      }
+    } finally {
+      setIsSigningIn(false);
+    }
+  };
+
+  const handleUseDemoAccount = () => {
+    setUser({
+      uid: 'preview_demo_user',
+      displayName: 'Preview Demo User',
+      email: 'demo.candidate@gmail.com',
+      isDemoFallback: true,
+    });
+    setAuthBanner(null);
+  };
+
+  const handleSignOut = async () => {
+    setAuthBanner(null);
+    try {
+      if (user && !user.isDemoFallback) {
+        await signOutFromFirebase();
+      }
+    } catch {
+      // Clear local session state cleanly even if network sign-out is interrupted
+    } finally {
+      setUser(null);
+    }
+  };
+
+  const activeScan = history.find((item) => item?.id === activeScanId) ?? null;
 
   const handleAnalyze = async (file: File, jobDescription: string) => {
+    if (isAnalyzing) return;
     setIsAnalyzing(true);
     setErrorMessage(null);
 
@@ -182,7 +252,6 @@ export default function App() {
 
       let contentType = (response.headers.get('content-type') || '').toLowerCase();
 
-      // If the upstream proxy returned a server-warmup HTML page (502/503/504), wait briefly and retry once.
       if (
         (response.status === 502 || response.status === 503 || response.status === 504) &&
         contentType.includes('text/html')
@@ -305,9 +374,9 @@ export default function App() {
 
   const handleDeleteScan = (id: string) => {
     setHistory((prev) => {
-      const next = prev.filter((item) => item.id !== id);
+      const next = prev.filter((item) => item?.id !== id);
       if (activeScanId === id) {
-        const replacement = next[0]?.id || null;
+        const replacement = next[0]?.id ?? null;
         setActiveScanId(replacement);
         if (!replacement) {
           setShowUploader(true);
@@ -332,11 +401,11 @@ export default function App() {
   const activeNavLabel = NAV_ITEMS.find((item) => item.id === activeTab)?.label || 'Analyze Resume';
 
   const renderEmptyPrompt = (sectionTitle: string) => (
-    <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-10 text-center max-w-xl mx-auto mt-8">
-      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-500/10 text-indigo-500">
+    <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-xs p-8 sm:p-10 text-center max-w-xl mx-auto mt-8">
+      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
         <Compass className="h-6 w-6" />
       </div>
-      <h2 className="mt-4 text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+      <h2 className="mt-4 text-lg font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
         Upload a resume to unlock {sectionTitle}
       </h2>
       <p className="mt-1.5 text-sm text-zinc-600 dark:text-zinc-400">
@@ -345,28 +414,23 @@ export default function App() {
       <button
         type="button"
         onClick={handleStartNewScan}
-        className="mt-5 inline-flex items-center gap-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 px-4 py-2 text-sm font-medium text-white transition-colors cursor-pointer"
+        className="mt-5 inline-flex items-center gap-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 px-4 py-2 text-sm font-medium text-white transition-colors duration-150 cursor-pointer"
       >
+        <FileSearch className="h-4 w-4" />
         Go to Resume Upload
       </button>
     </div>
   );
 
   return (
-    <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 flex flex-col lg:flex-row relative">
-      {/* Subtle atmospheric radial gradient canvas */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(99,102,241,0.08),transparent_48%),radial-gradient(ellipse_at_bottom_left,rgba(16,185,129,0.05),transparent_45%)]"
-      />
-
+    <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 flex flex-col lg:flex-row relative z-0">
       {/* Desktop Left Sidebar */}
-      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r border-zinc-200/80 dark:border-white/10 bg-white/85 dark:bg-zinc-950/85 backdrop-blur-md z-10">
-        <div className="h-14 px-6 flex items-center border-b border-zinc-200/80 dark:border-white/10">
+      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 z-20">
+        <div className="h-14 px-6 flex items-center border-b border-zinc-200 dark:border-zinc-800">
           <button
             type="button"
             onClick={handleStartNewScan}
-            className="text-left font-display text-base font-bold tracking-tight text-zinc-900 dark:text-zinc-100 whitespace-nowrap shrink-0 cursor-pointer"
+            className="text-left font-display text-base font-bold tracking-tight text-zinc-900 dark:text-zinc-50 whitespace-nowrap shrink-0 cursor-pointer transition-colors duration-150 hover:text-indigo-600 dark:hover:text-indigo-400"
           >
             ResumePulse AI
           </button>
@@ -386,22 +450,22 @@ export default function App() {
                     setShowUploader(true);
                   }
                 }}
-                className={`relative w-full flex items-center justify-between gap-3 rounded-lg px-3.5 py-2 text-sm font-medium transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`relative w-full flex items-center justify-between gap-3 rounded-lg px-3.5 py-2.5 text-sm font-medium transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
                   isActive
-                    ? 'bg-zinc-900/[0.05] dark:bg-white/[0.06] text-zinc-900 dark:text-zinc-100 border border-zinc-200/80 dark:border-white/10'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-900/[0.03] dark:hover:bg-white/[0.03] hover:text-zinc-900 dark:hover:text-zinc-200 border border-transparent'
+                    ? 'bg-zinc-100 dark:bg-zinc-900 text-zinc-900 dark:text-zinc-50 border border-zinc-200 dark:border-zinc-800'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100/70 dark:hover:bg-zinc-900/60 hover:text-zinc-900 dark:hover:text-zinc-100 border border-transparent'
                 }`}
               >
                 {isActive && (
                   <span
                     aria-hidden="true"
-                    className="absolute left-0 top-1/2 -translate-y-1/2 h-5 w-[3px] rounded-r-full bg-indigo-500"
+                    className="pointer-events-none absolute left-0 top-1/2 -translate-y-1/2 h-5 w-[3px] rounded-r-full bg-indigo-500"
                   />
                 )}
                 <span className="flex items-center gap-3">
                   <Icon
                     className={`h-4 w-4 shrink-0 ${
-                      isActive ? 'text-indigo-500 dark:text-indigo-400' : ''
+                      isActive ? 'text-indigo-600 dark:text-indigo-400' : ''
                     }`}
                   />
                   <span>{item.label}</span>
@@ -417,30 +481,30 @@ export default function App() {
         </nav>
 
         {activeScan && (
-          <div className="mx-3 mb-3 rounded-xl border border-zinc-200/80 dark:border-white/10 bg-zinc-50/80 dark:bg-white/[0.02] p-3.5 space-y-1">
+          <div className="mx-3 mb-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 p-4 space-y-1">
             <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
               Active Profile
             </div>
-            <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">
-              {activeScan.result.candidateProfile.fullName}
+            <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-50 truncate">
+              {activeScan?.result?.candidateProfile?.fullName || activeScan?.fileName}
             </div>
             <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-zinc-600 dark:text-zinc-400 pt-1">
-              <span>ATS {activeScan.result.atsReadiness.overallScore}/100</span>
+              <span>ATS {activeScan?.result?.atsReadiness?.overallScore ?? 0}/100</span>
               <span className="text-indigo-600 dark:text-indigo-400">
-                Match {activeScan.result.jobMatch.score}%
+                Match {activeScan?.result?.jobMatch?.score ?? 0}%
               </span>
             </div>
           </div>
         )}
 
-        <div className="px-4 py-3 border-t border-zinc-200/80 dark:border-white/10">
-          <div className="flex items-center justify-between gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+        <div className="px-4 py-3 border-t border-zinc-200 dark:border-zinc-800">
+          <div className="flex items-center justify-between gap-2 text-xs text-zinc-600 dark:text-zinc-400">
             <span>Theme</span>
             <button
               type="button"
               onClick={() => setIsDarkMode((prev) => !prev)}
               aria-label={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-              className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-white/[0.04] px-2.5 py-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors duration-150 cursor-pointer"
             >
               {isDarkMode ? (
                 <>
@@ -459,24 +523,38 @@ export default function App() {
       </aside>
 
       {/* Mobile Top Bar & Scrollable Tab Nav */}
-      <div className="lg:hidden sticky top-0 z-20 border-b border-zinc-200 dark:border-zinc-800 bg-white/95 dark:bg-zinc-950/95 backdrop-blur">
-        <div className="h-14 px-4 flex items-center justify-between gap-4">
+      <div className="lg:hidden sticky top-0 z-20 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950">
+        <div className="h-14 px-4 flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={handleStartNewScan}
-            className="font-display text-base font-bold tracking-tight text-zinc-900 dark:text-zinc-100 whitespace-nowrap shrink-0"
+            className="font-display text-base font-bold tracking-tight text-zinc-900 dark:text-zinc-50 whitespace-nowrap shrink-0 cursor-pointer"
           >
             ResumePulse AI
           </button>
 
-          <button
-            type="button"
-            onClick={() => setIsDarkMode((prev) => !prev)}
-            aria-label={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-            className="inline-flex items-center justify-center rounded-lg border border-zinc-200 dark:border-zinc-800 p-2 text-zinc-700 dark:text-zinc-300"
-          >
-            {isDarkMode ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4 text-indigo-500" />}
-          </button>
+          <div className="flex items-center gap-2">
+            <HeaderAccountControl
+              user={user}
+              authReady={authReady}
+              isSigningIn={isSigningIn}
+              onGoogleSignIn={handleGoogleSignIn}
+              onSignOut={handleSignOut}
+              compact
+            />
+            <button
+              type="button"
+              onClick={() => setIsDarkMode((prev) => !prev)}
+              aria-label={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              className="inline-flex items-center justify-center rounded-lg border border-zinc-200 dark:border-zinc-800 p-2 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors duration-150 cursor-pointer"
+            >
+              {isDarkMode ? (
+                <Sun className="h-4 w-4 text-amber-400" />
+              ) : (
+                <Moon className="h-4 w-4 text-indigo-500" />
+              )}
+            </button>
+          </div>
         </div>
 
         <nav
@@ -491,10 +569,10 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer ${
                   isActive
                     ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400'
-                    : 'text-zinc-600 dark:text-zinc-400'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
                 }`}
               >
                 <Icon className="h-3.5 w-3.5 shrink-0" />
@@ -506,50 +584,70 @@ export default function App() {
       </div>
 
       {/* Main Content Viewport */}
-      <div className="flex-1 lg:pl-64 flex flex-col min-w-0 relative z-10">
+      <div className="relative z-0 flex-1 lg:pl-64 flex flex-col min-w-0">
         {/* Desktop Top Header */}
-        <header className="hidden lg:flex h-14 items-center justify-between gap-8 px-8 border-b border-zinc-200/80 dark:border-white/10 bg-white/80 dark:bg-zinc-950/80 backdrop-blur-md">
-          <div className="flex items-center gap-2 text-sm text-zinc-500 dark:text-zinc-400 min-w-0">
-            <span>Workspace</span>
-            <span aria-hidden="true">/</span>
-            <span className="font-medium text-zinc-900 dark:text-zinc-100 truncate">
-              {activeNavLabel}
-            </span>
-          </div>
+        <header className="hidden lg:block sticky top-0 z-20 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950">
+          <div className="h-14 max-w-7xl mx-auto w-full px-8 flex items-center justify-between gap-6">
+            <div className="flex items-center gap-2 text-sm text-zinc-500 dark:text-zinc-400 min-w-0">
+              <span>Workspace</span>
+              <span aria-hidden="true">/</span>
+              <span className="font-medium text-zinc-900 dark:text-zinc-50 truncate">
+                {activeNavLabel}
+              </span>
+            </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
-            {activeScan && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => exportAnalysisAsPdf(activeScan)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 dark:border-white/10 bg-white/80 dark:bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/[0.08] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <Download className="h-3.5 w-3.5 text-indigo-500" />
-                  Export PDF
-                </button>
-                <button
-                  type="button"
-                  onClick={() => exportAnalysisAsMarkdown(activeScan)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 dark:border-white/10 bg-white/80 dark:bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/[0.08] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  Export Markdown
-                </button>
-                <button
-                  type="button"
-                  onClick={() => exportAnalysisAsJson(activeScan)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 dark:border-white/10 bg-white/80 dark:bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/[0.08] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  Export JSON
-                </button>
-              </>
-            )}
+            <div className="flex items-center gap-2.5 shrink-0">
+              {activeScan && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => exportAnalysisAsPdf(activeScan)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Download className="h-3.5 w-3.5 text-indigo-500" />
+                    Export PDF
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => exportAnalysisAsMarkdown(activeScan)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Export Markdown
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => exportAnalysisAsJson(activeScan)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Export JSON
+                  </button>
+                  <span className="h-5 w-px bg-zinc-200 dark:bg-zinc-800 mx-0.5" aria-hidden="true" />
+                </>
+              )}
+
+              <HeaderAccountControl
+                user={user}
+                authReady={authReady}
+                isSigningIn={isSigningIn}
+                onGoogleSignIn={handleGoogleSignIn}
+                onSignOut={handleSignOut}
+              />
+            </div>
           </div>
         </header>
 
-        <main className="flex-1 px-4 py-5 sm:px-8 sm:py-6 max-w-[1240px] w-full mx-auto">
+        <main className="relative z-0 flex-1 px-4 py-6 sm:px-8 sm:py-8 max-w-7xl w-full mx-auto">
+          {authBanner && (
+            <AuthFallbackBanner
+              banner={authBanner}
+              isSigningIn={isSigningIn}
+              onRetryPopup={handleGoogleSignIn}
+              onUseDemoAccount={handleUseDemoAccount}
+              onDismiss={() => setAuthBanner(null)}
+            />
+          )}
           {activeTab === 'analyze' && (
             <>
               {showUploader || !activeScan ? (
@@ -576,7 +674,7 @@ export default function App() {
           {activeTab === 'careers' &&
             (activeScan ? (
               <CareerMatchesTab
-                careerMatches={activeScan.result.careerMatches}
+                careerMatches={activeScan?.result?.careerMatches ?? []}
                 isDarkMode={isDarkMode}
               />
             ) : (
@@ -586,9 +684,10 @@ export default function App() {
           {activeTab === 'roadmap' &&
             (activeScan ? (
               <SkillRoadmapTab
+                key={activeScan.id}
                 analysisId={activeScan.id}
-                roadmap={activeScan.result.upskillingRoadmap}
-                targetLabel={activeScan.result.jobMatch.targetLabel}
+                roadmap={activeScan?.result?.upskillingRoadmap ?? []}
+                targetLabel={activeScan?.result?.jobMatch?.targetLabel || 'Target Role'}
               />
             ) : (
               renderEmptyPrompt('Skill Roadmap')
@@ -596,7 +695,7 @@ export default function App() {
 
           {activeTab === 'interview' &&
             (activeScan ? (
-              <InterviewPrepTab questions={activeScan.result.interviewQuestions} />
+              <InterviewPrepTab questions={activeScan?.result?.interviewQuestions ?? []} />
             ) : (
               renderEmptyPrompt('Interview Prep')
             ))}

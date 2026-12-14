@@ -18,75 +18,81 @@ function sanitizeFilename(name: string): string {
 }
 
 export function exportAnalysisAsJson(item: AnalysisHistoryItem) {
-  const baseName = sanitizeFilename(item.result.candidateProfile.fullName || item.fileName);
+  const baseName = sanitizeFilename(item?.result?.candidateProfile?.fullName || item?.fileName || 'resume');
   const payload = JSON.stringify(item, null, 2);
   triggerDownload(payload, `${baseName}-resumepulse-report.json`, 'application/json');
 }
 
 export function exportAnalysisAsMarkdown(item: AnalysisHistoryItem) {
-  const { result, fileName, createdAt } = item;
-  const baseName = sanitizeFilename(result.candidateProfile.fullName || fileName);
+  const result = item?.result;
+  const fileName = item?.fileName || 'resume';
+  const createdAt = item?.createdAt || new Date().toISOString();
+  const profile = result?.candidateProfile;
+  const ats = result?.atsReadiness;
+  const subScores = ats?.subScores;
+  const jobMatch = result?.jobMatch;
+  const baseName = sanitizeFilename(profile?.fullName || fileName);
 
   const lines: string[] = [
     `# ResumePulse AI Analysis Report`,
     ``,
-    `- **Candidate:** ${result.candidateProfile.fullName}`,
-    `- **Headline:** ${result.candidateProfile.headline}`,
-    `- **Experience:** ${result.candidateProfile.yearsOfExperience} yrs (${result.candidateProfile.experienceLevel})`,
+    `- **Candidate:** ${profile?.fullName || 'Candidate'}`,
+    `- **Headline:** ${profile?.headline || 'Resume Profile'}`,
+    `- **Experience:** ${profile?.yearsOfExperience ?? 0} yrs (${profile?.experienceLevel || 'Unspecified'})`,
     `- **Source File:** ${fileName}`,
     `- **Analyzed At:** ${new Date(createdAt).toLocaleString()}`,
     ``,
     `## Scoring Summary`,
     ``,
-    `- **ATS Readiness Score:** ${result.atsReadiness.overallScore}/100 (${result.atsReadiness.verdict})`,
-    `  - Section Completeness: ${result.atsReadiness.subScores.sectionCompleteness.score}/100 — ${result.atsReadiness.subScores.sectionCompleteness.feedback}`,
-    `  - Action Verbs: ${result.atsReadiness.subScores.actionVerbs.score}/100 — ${result.atsReadiness.subScores.actionVerbs.feedback}`,
-    `  - Quantified Impact: ${result.atsReadiness.subScores.quantifiedImpact.score}/100 — ${result.atsReadiness.subScores.quantifiedImpact.feedback}`,
-    `  - Formatting & Readability: ${result.atsReadiness.subScores.formattingReadability.score}/100 — ${result.atsReadiness.subScores.formattingReadability.feedback}`,
-    `- **Job / Role Match Score:** ${result.jobMatch.score}/100 (${result.jobMatch.targetLabel})`,
-    `  - ${result.jobMatch.summary}`,
+    `- **ATS Readiness Score:** ${ats?.overallScore ?? 0}/100 (${ats?.verdict || 'Evaluated'})`,
+    `  - Section Completeness: ${subScores?.sectionCompleteness?.score ?? 0}/100 — ${subScores?.sectionCompleteness?.feedback || ''}`,
+    `  - Action Verbs: ${subScores?.actionVerbs?.score ?? 0}/100 — ${subScores?.actionVerbs?.feedback || ''}`,
+    `  - Quantified Impact: ${subScores?.quantifiedImpact?.score ?? 0}/100 — ${subScores?.quantifiedImpact?.feedback || ''}`,
+    `  - Formatting & Readability: ${subScores?.formattingReadability?.score ?? 0}/100 — ${subScores?.formattingReadability?.feedback || ''}`,
+    `- **Job / Role Match Score:** ${jobMatch?.score ?? 0}/100 (${jobMatch?.targetLabel || 'Target Role'})`,
+    `  - ${jobMatch?.summary || ''}`,
     ``,
     `### Keywords`,
-    `- **Matched:** ${result.jobMatch.matchedKeywords.join(', ') || 'None'}`,
-    `- **Missing:** ${result.jobMatch.missingKeywords.join(', ') || 'None'}`,
+    `- **Matched:** ${(jobMatch?.matchedKeywords ?? []).join(', ') || 'None'}`,
+    `- **Missing:** ${(jobMatch?.missingKeywords ?? []).join(', ') || 'None'}`,
     ``,
     `## Top 3 Career Role Recommendations`,
     ``,
-    ...result.careerMatches.flatMap((role, idx) => [
-      `### ${idx + 1}. ${role.roleTitle} — ${role.matchPercentage}% Match`,
-      `- **Salary Band:** ${role.salaryBand} · **Outlook:** ${role.growthOutlook}`,
-      `- ${role.summary}`,
-      `- **Matching Skills:** ${role.matchingSkills.join(', ')}`,
-      `- **Missing Skills:** ${role.missingSkills.join(', ')}`,
+    ...(result?.careerMatches ?? []).flatMap((role, idx) => [
+      `### ${idx + 1}. ${role?.roleTitle || 'Role'} — ${role?.matchPercentage ?? 0}% Match`,
+      `- **Salary Band:** ${role?.salaryBand || 'N/A'} · **Outlook:** ${role?.growthOutlook || 'N/A'}`,
+      `- ${role?.summary || ''}`,
+      `- **Matching Skills:** ${(role?.matchingSkills ?? []).join(', ')}`,
+      `- **Missing Skills:** ${(role?.missingSkills ?? []).join(', ')}`,
       ``,
     ]),
     `## 4-Week Upskilling Roadmap`,
     ``,
-    ...result.upskillingRoadmap.flatMap((week) => [
-      `### Week ${week.weekNumber}: ${week.theme} (${week.estimatedHours} hrs)`,
-      `- **Focus:** ${week.focusTags.join(', ')}`,
-      ...week.learningTasks.map((t) => `- [ ] ${t}`),
-      `- **Mini-Project:** ${week.miniProjectTitle} — ${week.miniProjectDescription} (Deliverable: ${week.deliverable})`,
+    ...(result?.upskillingRoadmap ?? []).flatMap((week) => [
+      `### Week ${week?.weekNumber ?? 1}: ${week?.theme || 'Focus'} (${week?.estimatedHours ?? 0} hrs)`,
+      `- **Focus:** ${(week?.focusTags ?? []).join(', ')}`,
+      ...(week?.learningTasks ?? []).map((t) => `- [ ] ${t}`),
+      `- **Mini-Project:** ${week?.miniProjectTitle || 'Project'} — ${week?.miniProjectDescription || ''} (Deliverable: ${week?.deliverable || 'Repository'})`,
       ``,
     ]),
     `## STAR-Method Bullet Rewrites`,
     ``,
-    ...result.starRewrites.flatMap((itemRewrite, idx) => [
-      `### ${idx + 1}. ${itemRewrite.sectionContext} (${itemRewrite.impactFocus})`,
-      `- **Original:** ${itemRewrite.originalBullet}`,
-      `- **STAR Upgrade:** ${itemRewrite.upgradedBullet}`,
-      `- **Rationale:** ${itemRewrite.rationale}`,
+    ...(result?.starRewrites ?? []).flatMap((itemRewrite, idx) => [
+      `### ${idx + 1}. ${itemRewrite?.sectionContext || 'Experience'} (${itemRewrite?.impactFocus || 'Impact'})`,
+      `- **Original:** ${itemRewrite?.originalBullet || ''}`,
+      `- **STAR Upgrade:** ${itemRewrite?.upgradedBullet || ''}`,
+      `- **Rationale:** ${itemRewrite?.rationale || ''}`,
       ``,
     ]),
     `## Tailored Mock Interview Questions`,
     ``,
-    ...result.interviewQuestions.flatMap((q, idx) => [
-      `### Q${idx + 1} [${q.category} · ${q.difficulty}]`,
-      `**${q.question}**`,
-      `- *Context:* ${q.contextReference}`,
-      `- *What They Test:* ${q.howToAnswer.whatTheyTest}`,
-      `- *Key Points:* ${q.howToAnswer.keyPoints.join(' | ')}`,
-      `- *Pitfall to Avoid:* ${q.howToAnswer.pitfallToAvoid}`,
+    ...(result?.interviewQuestions ?? []).flatMap((q, idx) => [
+      `### Q${idx + 1} [${q?.category || 'Technical'} · ${q?.difficulty || 'Intermediate'}]`,
+      `**${q?.question || ''}**`,
+      `- *Context:* ${q?.contextReference || ''}`,
+      `- *What They Test:* ${q?.howToAnswer?.whatTheyTest || ''}`,
+      `- *Key Points:* ${(q?.howToAnswer?.keyPoints ?? []).join(' | ')}`,
+      `- *Pitfall to Avoid:* ${q?.howToAnswer?.pitfallToAvoid || ''}`,
       ``,
     ]),
   ];
@@ -95,8 +101,13 @@ export function exportAnalysisAsMarkdown(item: AnalysisHistoryItem) {
 }
 
 export function exportAnalysisAsPdf(item: AnalysisHistoryItem) {
-  const { result, fileName, createdAt } = item;
-  const baseName = sanitizeFilename(result.candidateProfile.fullName || fileName);
+  const result = item?.result;
+  const fileName = item?.fileName || 'resume';
+  const createdAt = item?.createdAt || new Date().toISOString();
+  const profile = result?.candidateProfile;
+  const ats = result?.atsReadiness;
+  const jobMatch = result?.jobMatch;
+  const baseName = sanitizeFilename(profile?.fullName || fileName);
 
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
@@ -125,7 +136,7 @@ export function exportAnalysisAsPdf(item: AnalysisHistoryItem) {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(size);
     doc.setTextColor(...color);
-    const wrapped = doc.splitTextToSize(text, maxWidth) as string[];
+    const wrapped = doc.splitTextToSize(text || '', maxWidth) as string[];
     for (const line of wrapped) {
       ensureSpace(15);
       doc.text(line, margin, y);
@@ -145,7 +156,7 @@ export function exportAnalysisAsPdf(item: AnalysisHistoryItem) {
   doc.setFontSize(10);
   doc.setTextColor(203, 213, 225);
   doc.text(
-    `${result.candidateProfile.fullName} · ${result.candidateProfile.headline}`,
+    `${profile?.fullName || 'Candidate'} · ${profile?.headline || 'Resume Profile'}`,
     margin,
     56
   );
@@ -160,65 +171,69 @@ export function exportAnalysisAsPdf(item: AnalysisHistoryItem) {
   // Scores Overview
   addHeading('01. Scoring Summary');
   addBody(
-    `ATS Readiness Score: ${result.atsReadiness.overallScore}/100 (${result.atsReadiness.verdict})   |   ${
-      result.jobMatch.hasCustomJobDescription ? 'JD Match' : 'Top Role Match'
-    }: ${result.jobMatch.score}/100 (${result.jobMatch.targetLabel})`,
+    `ATS Readiness Score: ${ats?.overallScore ?? 0}/100 (${ats?.verdict || 'Evaluated'})   |   ${
+      jobMatch?.hasCustomJobDescription ? 'JD Match' : 'Top Role Match'
+    }: ${jobMatch?.score ?? 0}/100 (${jobMatch?.targetLabel || 'Target Role'})`,
     [30, 41, 59],
     10.5
   );
-  addBody(result.jobMatch.summary);
+  addBody(jobMatch?.summary || '');
 
   const subScores = [
-    result.atsReadiness.subScores.sectionCompleteness,
-    result.atsReadiness.subScores.actionVerbs,
-    result.atsReadiness.subScores.quantifiedImpact,
-    result.atsReadiness.subScores.formattingReadability,
+    ats?.subScores?.sectionCompleteness,
+    ats?.subScores?.actionVerbs,
+    ats?.subScores?.quantifiedImpact,
+    ats?.subScores?.formattingReadability,
   ].filter(Boolean);
 
   subScores.forEach((s) => {
-    addBody(`• ${s.label}: ${s.score}/100 — ${s.feedback}`, [63, 63, 70], 9.5);
+    if (s) {
+      addBody(`• ${s.label}: ${s.score}/100 — ${s.feedback}`, [63, 63, 70], 9.5);
+    }
   });
 
   // Keywords
+  const matched = jobMatch?.matchedKeywords ?? [];
+  const missing = jobMatch?.missingKeywords ?? [];
   addHeading('02. Keyword Alignment');
   addBody(
-    `Matched (${result.jobMatch.matchedKeywords.length}): ${result.jobMatch.matchedKeywords.join(', ') || 'None'}`,
+    `Matched (${matched.length}): ${matched.join(', ') || 'None'}`,
     [4, 120, 87],
     9.5
   );
   addBody(
-    `Missing (${result.jobMatch.missingKeywords.length}): ${result.jobMatch.missingKeywords.join(', ') || 'None'}`,
+    `Missing (${missing.length}): ${missing.join(', ') || 'None'}`,
     [180, 83, 9],
     9.5
   );
 
   // Career Matches
   addHeading('03. Top 3 Career Recommendations');
-  result.careerMatches.forEach((role, idx) => {
+  (result?.careerMatches ?? []).forEach((role, idx) => {
     addBody(
-      `${idx + 1}. ${role.roleTitle} (${role.matchPercentage}% Match · ${role.salaryBand} · ${role.growthOutlook})`,
+      `${idx + 1}. ${role?.roleTitle || 'Role'} (${role?.matchPercentage ?? 0}% Match · ${role?.salaryBand || 'N/A'} · ${role?.growthOutlook || 'N/A'})`,
       [24, 24, 27],
       10
     );
-    addBody(role.summary, [63, 63, 70], 9.5);
+    addBody(role?.summary || '', [63, 63, 70], 9.5);
   });
 
   // STAR Rewrites
   addHeading('04. STAR-Method Bullet Upgrades');
-  result.starRewrites.forEach((rw, idx) => {
-    addBody(`${idx + 1}. [${rw.sectionContext}] Original: ${rw.originalBullet}`, [113, 113, 122], 9);
-    addBody(`STAR Upgrade: ${rw.upgradedBullet}`, [4, 120, 87], 9.5);
+  (result?.starRewrites ?? []).forEach((rw, idx) => {
+    addBody(`${idx + 1}. [${rw?.sectionContext || 'Experience'}] Original: ${rw?.originalBullet || ''}`, [113, 113, 122], 9);
+    addBody(`STAR Upgrade: ${rw?.upgradedBullet || ''}`, [4, 120, 87], 9.5);
   });
 
   // 4-Week Roadmap
   addHeading('05. Upskilling Roadmap');
-  result.upskillingRoadmap.forEach((wk) => {
+  (result?.upskillingRoadmap ?? []).forEach((wk) => {
     addBody(
-      `Week ${wk.weekNumber}: ${wk.theme} (${wk.estimatedHours} hrs) — Mini-Project: ${wk.miniProjectTitle}`,
+      `Week ${wk?.weekNumber ?? 1}: ${wk?.theme || 'Focus'} (${wk?.estimatedHours ?? 0} hrs) — Mini-Project: ${wk?.miniProjectTitle || 'Project'}`,
       [24, 24, 27],
       9.5
     );
-    wk.learningTasks.forEach((t) => addBody(`  - ${t}`, [63, 63, 70], 9));
+    (wk?.learningTasks ?? []).forEach((t) => addBody(`  - ${t}`, [63, 63, 70], 9));
   });
 
   doc.save(`${baseName}-resumepulse-summary.pdf`);

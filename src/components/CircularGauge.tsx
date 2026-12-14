@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { memo, useEffect, useId, useState } from 'react';
 
 interface CircularGaugeProps {
   score: number;
@@ -8,14 +8,15 @@ interface CircularGaugeProps {
   size?: number;
 }
 
-export function CircularGauge({
+export const CircularGauge = memo(function CircularGauge({
   score,
   label,
   subtitle,
   accent = 'indigo',
   size = 152,
 }: CircularGaugeProps) {
-  const clampedScore = Math.max(0, Math.min(100, Math.round(score)));
+  const safeScore = Number.isFinite(score) ? score : 0;
+  const clampedScore = Math.max(0, Math.min(100, Math.round(safeScore)));
   const [animatedScore, setAnimatedScore] = useState(0);
   const [displayValue, setDisplayValue] = useState(0);
   const gradId = useId();
@@ -79,7 +80,7 @@ export function CircularGauge({
   return (
     <div className="flex items-center gap-6">
       <div className="relative shrink-0" style={{ width: size, height: size }}>
-        <svg width={size} height={size} className="-rotate-90" aria-hidden="true">
+        <svg width={size} height={size} className="-rotate-90 pointer-events-none" aria-hidden="true">
           <defs>
             <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
               <stop offset="0%" stopColor={gradientColors[0]} />
@@ -116,7 +117,7 @@ export function CircularGauge({
             className="transition-[stroke-dashoffset] duration-700 ease-out"
           />
         </svg>
-        <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
           <span className={`font-mono text-3xl font-semibold tracking-tight tabular-nums ${scoreTextClass}`}>
             {displayValue}
           </span>
@@ -127,9 +128,9 @@ export function CircularGauge({
       </div>
 
       <div className="min-w-0">
-        <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">{label}</h3>
+        <h3 className="text-base font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">{label}</h3>
         <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">{subtitle}</p>
       </div>
     </div>
   );
-}
+});

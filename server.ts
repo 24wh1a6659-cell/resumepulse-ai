@@ -5,6 +5,7 @@ import multer from 'multer';
 import mammoth from 'mammoth';
 import path from 'path';
 import fs from 'fs';
+import crypto from 'crypto';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import type { Schema } from '@google/genai';
 import type { ResumeAnalysisResult } from './src/types/analysis.ts';
@@ -245,63 +246,57 @@ function getGeminiClient(): GoogleGenAI {
   });
 }
 
-async function generateWithRetry<T>(fn: () => Promise<T>, maxRetries = 2): Promise<T> {
-  let lastError: unknown;
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    try {
-      return await fn();
-    } catch (err: unknown) {
-      lastError = err;
-      const message = err instanceof Error ? err.message : String(err);
-      const isTransient =
-        message.includes('429') ||
-        message.includes('503') ||
-        message.includes('UNAVAILABLE') ||
-        message.includes('RESOURCE_EXHAUSTED') ||
-        message.includes('timeout');
-      if (!isTransient || attempt === maxRetries) {
-        throw err;
-      }
-      const delayMs = 800 * Math.pow(2, attempt);
-      await new Promise((resolve) => setTimeout(resolve, delayMs));
-    }
+const ANALYSIS_CACHE_TTL_MS = 15 * 60 * 1000;
+const ANALYSIS_CACHE_MAX = 25;
+const analysisCache = new Map<string, { expiresAt: number; result: ResumeAnalysisResult }>();
+
+function getCachedAnalysis(key: string): ResumeAnalysisResult | null {
+  const entry = analysisCache.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    analysisCache.delete(key);
+    return null;
   }
-  throw lastError;
+  return entry.result;
+}
+
+function setCachedAnalysis(key: string, result: ResumeAnalysisResult): void {
+  if (analysisCache.size >= ANALYSIS_CACHE_MAX) {
+    const oldestKey = analysisCache.keys().next().value;
+    if (oldestKey) analysisCache.delete(oldestKey);
+  }
+  analysisCache.set(key, { expiresAt: Date.now() + ANALYSIS_CACHE_TTL_MS, result });
 }
 
 function buildAnalysisPrompt(jobDescription: string): string {
   const hasJD = jobDescription.trim().length > 0;
   return `You are an elite technical recruiter, ATS architect, and career strategist.
-Analyze the provided candidate resume thoroughly and accurately. Never invent fake experience or projects that are not in the resume.
+Analyze the provided candidate resume accurately without inventing fake experience or projects. Keep every summary, feedback line, rationale, and answer tip crisp, specific, and concise (1-2 sentences max per text field) for fast generation and high readability.
 
 ${
   hasJD
-    ? `TARGET JOB DESCRIPTION PROVIDED BY USER:
+    ? `TARGET JOB DESCRIPTION:
 """
-${jobDescription.trim().slice(0, 12000)}
+${jobDescription.trim().slice(0, 10000)}
 """
-Evaluate "jobMatch" directly against this Target Job Description (set hasCustomJobDescription: true and targetLabel to the job title from the JD).`
-    : `NO CUSTOM JOB DESCRIPTION WAS PROVIDED.
-Identify the top 3 best-fit career roles in "careerMatches", and evaluate "jobMatch" against the #1 recommended career role (set hasCustomJobDescription: false and targetLabel to that #1 recommended role title).`
+Score "jobMatch" against this JD (hasCustomJobDescription: true, targetLabel: job title from JD).`
+    : `NO CUSTOM JOB DESCRIPTION PROVIDED.
+Rank top 3 best-fit roles in "careerMatches", and evaluate "jobMatch" against the #1 role (hasCustomJobDescription: false, targetLabel: #1 role title).`
 }
 
-Strict Guidelines:
+Guidelines:
 1. ATS Readiness:
-   - Score overallScore (0-100) and the 4 sub-scores (Section Completeness, Action Verbs, Quantified Impact, Formatting & Readability) realistically based on actual resume evidence.
-   - Label the 4 subScores strictly as: "Section Completeness", "Action Verbs", "Quantified Impact", and "Formatting & Readability".
-2. Career Matches:
-   - Provide EXACTLY 3 ranked career roles sorted descending by matchPercentage.
-   - For each role, provide realistic 0-100 scores across the 6 dimensions (frontendUi, backendApis, dataMl, cloudDevops, systemDesign, productLeadership) for both candidateDimensions and benchmarkDimensions. Note: candidateDimensions should consistently reflect the candidate's actual resume profile across all 3 cards, while benchmarkDimensions reflect each target role's ideal expectation.
-3. 4-Week Upskilling Roadmap:
-   - Provide EXACTLY 4 weeks (weekNumber 1 to 4) targeting the candidate's missing skills and gaps relative to their target role/JD.
-   - Each week must include specific learningTasks, realistic estimatedHours, and one concrete hands-on miniProjectTitle + miniProjectDescription + deliverable.
-4. STAR-Method Bullet Point Impact Improver:
-   - Extract 3 to 5 of the weakest, most vague, or least-quantified bullet points directly from the uploaded resume.
-   - Rewrite each using the STAR method (Action + Context + Quantified Result). Where exact metrics aren't on the resume, use realistic bracketed placeholders like [X%] or [N ms] so the candidate can plug in real numbers honestly without fabricating data.
-5. Tailored Mock Interview Prep:
-   - Generate EXACTLY 5 targeted questions covering a mix of categories ("Technical", "Project Deep-Dive", "System Design", "Gap Assessment", "Behavioral").
-   - Reference actual projects, architectures, or gaps from the candidate's resume in contextReference.
-   - Provide actionable coaching in howToAnswer (keyPoints, whatTheyTest, pitfallToAvoid).`;
+   - Score overallScore (0-100) and the 4 subScores labeled strictly: "Section Completeness", "Action Verbs", "Quantified Impact", "Formatting & Readability". Keep feedback to 1 crisp sentence each; provide 3-4 high-impact improvementTips.
+2. Job Match:
+   - Provide 8-12 matchedKeywords and 5-8 missingKeywords, plus a concise 2-sentence summary.
+3. Career Matches:
+   - Provide EXACTLY 3 roles sorted descending by matchPercentage, with consistent candidateDimensions across all 3 and role-specific benchmarkDimensions (0-100).
+4. 4-Week Upskilling Roadmap:
+   - Provide EXACTLY 4 weeks (weekNumber 1-4) with 3 concise learningTasks per week and 1 concrete miniProjectTitle + brief miniProjectDescription + deliverable.
+5. STAR Bullet Improver:
+   - Rewrite 3 weak bullets directly from the resume using Action + Context + Quantified Result (use honest bracketed placeholders like [X%] only when metrics are absent).
+6. Mock Interview Prep:
+   - Provide EXACTLY 5 targeted questions spanning Technical, Project Deep-Dive, System Design, Gap Assessment, and Behavioral, each with 2-3 concise keyPoints.`;
 }
 
 async function startServer() {
@@ -411,6 +406,26 @@ async function startServer() {
         return res.status(safeHttpStatus).json({ error: errorText });
       };
 
+      const cacheKey = crypto
+        .createHash('sha256')
+        .update(file.buffer)
+        .update('\0')
+        .update(jobDescription.trim())
+        .digest('hex');
+
+      const cachedResult = getCachedAnalysis(cacheKey);
+      if (cachedResult) {
+        if (wantsNdjson) {
+          res.status(200);
+          res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+          res.setHeader('Cache-Control', 'no-cache, no-transform');
+          res.setHeader('X-Accel-Buffering', 'no');
+          res.end(JSON.stringify({ type: 'result', analysis: cachedResult }) + '\n');
+          return;
+        }
+        return res.json({ analysis: cachedResult });
+      }
+
       if (wantsNdjson) {
         streamStarted = true;
         res.status(200);
@@ -433,86 +448,180 @@ async function startServer() {
       }
 
       try {
-        const runGeminiAnalysis = (modelName: string, useLowThinking: boolean) =>
+        const runWithTimeout = async <T>(
+          label: string,
+          timeoutMs: number,
+          runner: (signal: AbortSignal) => Promise<T>
+        ): Promise<T> => {
+          const controller = new AbortController();
+          let timer: ReturnType<typeof setTimeout> | null = null;
+          const timeoutPromise = new Promise<never>((_resolve, reject) => {
+            timer = setTimeout(() => {
+              const timeoutErr = new Error(`${label} timed out after ${timeoutMs}ms`);
+              controller.abort(timeoutErr);
+              reject(timeoutErr);
+            }, timeoutMs);
+          });
+          try {
+            return await Promise.race([runner(controller.signal), timeoutPromise]);
+          } finally {
+            if (timer) clearTimeout(timer);
+          }
+        };
+
+        const runModelDirect = (
+          modelName: string,
+          useLowThinking: boolean,
+          externalSignal: AbortSignal
+        ) =>
           ai.models.generateContent({
             model: modelName,
             contents: { parts: contents },
             config: {
               systemInstruction:
-                'You are ResumePulse AI, an expert ATS engine and engineering career advisor. Always return strictly valid JSON matching the requested schema.',
+                'You are ResumePulse AI, an expert ATS engine and engineering career advisor. Always return strictly valid, concise JSON matching the requested schema without unnecessary verbosity.',
               responseMimeType: 'application/json',
               responseSchema: analysisResponseSchema,
+              abortSignal: externalSignal,
               ...(useLowThinking ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
             },
           });
 
-        const modelCandidates: Array<{ name: string; useLowThinking: boolean; retries: number }> = [
-          { name: 'gemini-4-hydrogen', useLowThinking: false, retries: 1 },
-          { name: 'gemini-3.1-flash-lite', useLowThinking: false, retries: 0 },
-          { name: 'gemini-3-flash-preview', useLowThinking: false, retries: 0 },
-        ];
-
+        const attemptErrors: string[] = [];
         let response;
         let lastModelError: unknown;
-        const attemptErrors: string[] = [];
-        for (let i = 0; i < modelCandidates.length; i++) {
-          const candidate = modelCandidates[i];
-          const attemptStart = Date.now();
-          try {
-            response = await generateWithRetry(
-              () => runGeminiAnalysis(candidate.name, candidate.useLowThinking),
-              candidate.retries
-            );
-            console.info(`Analysis completed with ${candidate.name} in ${Date.now() - attemptStart}ms.`);
-            break;
-          } catch (err: unknown) {
-            lastModelError = err;
-            const msg = err instanceof Error ? err.message : String(err);
-            attemptErrors.push(`${candidate.name}: ${msg.slice(0, 100)}`);
-            const canFallback =
-              i < modelCandidates.length - 1 &&
-              (msg.includes('503') ||
-                msg.includes('UNAVAILABLE') ||
-                msg.includes('429') ||
-                msg.includes('RESOURCE_EXHAUSTED') ||
-                msg.includes('NOT_FOUND') ||
-                msg.includes('404') ||
-                msg.includes('400') ||
-                msg.includes('INVALID_ARGUMENT'));
-            if (!canFallback) {
-              break;
+
+        // Stage 1: Hedged fast race — start gemini-4-hydrogen (LOW thinking), and if still pending after 2.5s
+        // (or if it fails early), start ultra-fast gemini-3.1-flash-lite in parallel. First valid result wins.
+        const stage1Start = Date.now();
+        try {
+          response = await runWithTimeout('primary-stage', 15000, async (stageSignal) => {
+            const p1Controller = new AbortController();
+            const p2Controller = new AbortController();
+            const onStageAbort = () => {
+              p1Controller.abort(stageSignal.reason);
+              p2Controller.abort(stageSignal.reason);
+            };
+            stageSignal.addEventListener('abort', onStageAbort, { once: true });
+
+            let hedgeTimer: ReturnType<typeof setTimeout> | null = null;
+            let triggerHedge!: () => void;
+            const hedgeGate = new Promise<void>((resolve) => {
+              triggerHedge = resolve;
+            });
+            hedgeTimer = setTimeout(triggerHedge, 2500);
+
+            const p1 = runModelDirect('gemini-4-hydrogen', true, p1Controller.signal)
+              .then((res) => {
+                if (hedgeTimer) clearTimeout(hedgeTimer);
+                p2Controller.abort(new Error('Primary model succeeded first'));
+                console.info(`Analysis completed with gemini-4-hydrogen in ${Date.now() - stage1Start}ms.`);
+                return res;
+              })
+              .catch((err) => {
+                if (hedgeTimer) clearTimeout(hedgeTimer);
+                const msg = err instanceof Error ? err.message : String(err);
+                attemptErrors.push(`gemini-4-hydrogen: ${msg.slice(0, 100)}`);
+                triggerHedge();
+                throw err;
+              });
+
+            const p2 = hedgeGate.then(() => {
+              if (stageSignal.aborted || p2Controller.signal.aborted) {
+                throw new Error('Cancelled before hedge start');
+              }
+              return runModelDirect('gemini-3.1-flash-lite', false, p2Controller.signal)
+                .then((res) => {
+                  p1Controller.abort(new Error('Hedge model succeeded first'));
+                  console.info(`Analysis completed with gemini-3.1-flash-lite in ${Date.now() - stage1Start}ms.`);
+                  return res;
+                })
+                .catch((err) => {
+                  const msg = err instanceof Error ? err.message : String(err);
+                  if (!msg.includes('Primary model succeeded first') && !msg.includes('Cancelled before hedge')) {
+                    attemptErrors.push(`gemini-3.1-flash-lite: ${msg.slice(0, 100)}`);
+                  }
+                  throw err;
+                });
+            });
+
+            try {
+              return await Promise.any([p1, p2]);
+            } finally {
+              if (hedgeTimer) clearTimeout(hedgeTimer);
+              stageSignal.removeEventListener('abort', onStageAbort);
             }
-            console.info(`${candidate.name} unavailable in ${Date.now() - attemptStart}ms; trying fallback model.`);
+          });
+        } catch (stage1Err: unknown) {
+          lastModelError = stage1Err instanceof AggregateError ? stage1Err.errors[0] : stage1Err;
+          const s1Msg = lastModelError instanceof Error ? lastModelError.message : String(lastModelError || '');
+          const isAuthOrConfigError =
+            s1Msg.includes('API_KEY_INVALID') ||
+            s1Msg.includes('PERMISSION_DENIED') ||
+            s1Msg.includes('free tier is not available') ||
+            s1Msg.includes('billing') ||
+            s1Msg.includes('CUSTOM_GEMINI_API_KEY');
+          if (isAuthOrConfigError) {
+            throw lastModelError;
           }
+          console.info(`Primary Flash stage unavailable in ${Date.now() - stage1Start}ms; running parallel fallback race.`);
         }
 
-        // Fallback to Gemma 4 if all Gemini Flash endpoints are temporarily 503/429 unavailable
+        // Stage 2: Parallel fallback race (gemini-3-flash-preview LOW thinking + gemma-4-31b-it) capped at 14s
         if (!response) {
-          const lastMsg = lastModelError instanceof Error ? lastModelError.message : String(lastModelError || '');
-          const isFlashOverloaded =
-            lastMsg.includes('503') ||
-            lastMsg.includes('UNAVAILABLE') ||
-            lastMsg.includes('429') ||
-            lastMsg.includes('RESOURCE_EXHAUSTED');
-          if (isFlashOverloaded) {
+          const stage2Start = Date.now();
+          try {
             const jsonContractPrompt = `\n\nCRITICAL OUTPUT FORMAT:\nReturn ONLY a single valid JSON object (no markdown fences, no commentary) matching this exact TypeScript shape:\n{\n  "candidateProfile": { "fullName": string, "headline": string, "yearsOfExperience": number, "experienceLevel": string, "locationOrSummary": string, "educationSummary": string, "categorizedSkills": [{ "category": string, "skills": string[] }] },\n  "atsReadiness": { "overallScore": number, "verdict": string, "subScores": { "sectionCompleteness": { "label": "Section Completeness", "score": number, "feedback": string }, "actionVerbs": { "label": "Action Verbs", "score": number, "feedback": string }, "quantifiedImpact": { "label": "Quantified Impact", "score": number, "feedback": string }, "formattingReadability": { "label": "Formatting & Readability", "score": number, "feedback": string } }, "improvementTips": string[] },\n  "jobMatch": { "score": number, "targetLabel": string, "hasCustomJobDescription": boolean, "summary": string, "matchedKeywords": string[], "missingKeywords": string[] },\n  "careerMatches": [{ "id": string, "roleTitle": string, "matchPercentage": number, "salaryBand": string, "growthOutlook": string, "summary": string, "matchingSkills": string[], "missingSkills": string[], "candidateDimensions": { "frontendUi": number, "backendApis": number, "dataMl": number, "cloudDevops": number, "systemDesign": number, "productLeadership": number }, "benchmarkDimensions": { "frontendUi": number, "backendApis": number, "dataMl": number, "cloudDevops": number, "systemDesign": number, "productLeadership": number } }],\n  "upskillingRoadmap": [{ "weekNumber": number, "theme": string, "focusTags": string[], "estimatedHours": number, "learningTasks": string[], "miniProjectTitle": string, "miniProjectDescription": string, "deliverable": string }],\n  "starRewrites": [{ "id": string, "sectionContext": string, "originalBullet": string, "upgradedBullet": string, "rationale": string, "impactFocus": string }],\n  "interviewQuestions": [{ "id": string, "category": "Technical"|"Project Deep-Dive"|"System Design"|"Gap Assessment"|"Behavioral", "difficulty": "Foundational"|"Intermediate"|"Senior / Deep", "question": string, "contextReference": string, "howToAnswer": { "keyPoints": string[], "whatTheyTest": string, "pitfallToAvoid": string } }]\n}`;
             const gemmaParts = contents.map((part) =>
               'text' in part ? { text: `${part.text}${jsonContractPrompt}` } : part
             );
-            for (const gemmaModel of ['gemma-4-31b-it', 'gemma-4-26b-a4b-it']) {
-              const gemmaStart = Date.now();
-              try {
-                response = await ai.models.generateContent({
-                  model: gemmaModel,
-                  contents: { parts: gemmaParts },
+
+            response = await runWithTimeout('fallback-stage', 14000, async (stageSignal) => {
+              const f1Controller = new AbortController();
+              const f2Controller = new AbortController();
+              const onAbort = () => {
+                f1Controller.abort(stageSignal.reason);
+                f2Controller.abort(stageSignal.reason);
+              };
+              stageSignal.addEventListener('abort', onAbort, { once: true });
+
+              const f1 = runModelDirect('gemini-3-flash-preview', true, f1Controller.signal)
+                .then((res) => {
+                  f2Controller.abort(new Error('Fallback flash succeeded first'));
+                  console.info(`Analysis completed with fallback gemini-3-flash-preview in ${Date.now() - stage2Start}ms.`);
+                  return res;
+                })
+                .catch((err) => {
+                  const msg = err instanceof Error ? err.message : String(err);
+                  attemptErrors.push(`gemini-3-flash-preview: ${msg.slice(0, 100)}`);
+                  throw err;
                 });
-                console.info(`Analysis completed with fallback ${gemmaModel} in ${Date.now() - gemmaStart}ms.`);
-                break;
-              } catch (gemmaErr: unknown) {
-                const gMsg = gemmaErr instanceof Error ? gemmaErr.message : String(gemmaErr);
-                attemptErrors.push(`${gemmaModel}: ${gMsg.slice(0, 100)}`);
+
+              const f2 = ai.models
+                .generateContent({
+                  model: 'gemma-4-31b-it',
+                  contents: { parts: gemmaParts },
+                  config: { abortSignal: f2Controller.signal },
+                })
+                .then((res) => {
+                  f1Controller.abort(new Error('Fallback gemma succeeded first'));
+                  console.info(`Analysis completed with fallback gemma-4-31b-it in ${Date.now() - stage2Start}ms.`);
+                  return res;
+                })
+                .catch((err) => {
+                  const msg = err instanceof Error ? err.message : String(err);
+                  attemptErrors.push(`gemma-4-31b-it: ${msg.slice(0, 100)}`);
+                  throw err;
+                });
+
+              try {
+                return await Promise.any([f1, f2]);
+              } finally {
+                stageSignal.removeEventListener('abort', onAbort);
               }
-            }
+            });
+          } catch (stage2Err: unknown) {
+            lastModelError = stage2Err instanceof AggregateError ? stage2Err.errors[0] : stage2Err;
           }
         }
 
@@ -520,7 +629,12 @@ async function startServer() {
           console.info('All Gemini model candidates returned temporary unavailability.');
           const detail = lastModelError instanceof Error ? lastModelError.message : 'All models failed';
           const hitQuota = attemptErrors.some((e) => e.includes('429') || e.includes('RESOURCE_EXHAUSTED') || e.includes('quota'));
-          if (detail.includes('503') || detail.includes('UNAVAILABLE')) {
+          if (
+            detail.includes('503') ||
+            detail.includes('UNAVAILABLE') ||
+            detail.includes('timed out') ||
+            detail.includes('aborted')
+          ) {
             return sendErrorResponse(
               503,
               hitQuota
@@ -574,6 +688,8 @@ async function startServer() {
             'The AI returned an incomplete analysis structure. Please retry the scan.'
           );
         }
+
+        setCachedAnalysis(cacheKey, parsed);
 
         if (pingInterval) {
           clearInterval(pingInterval);

@@ -4,9 +4,12 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  ClipboardPaste,
+  Eraser,
   FileText,
   FileUp,
   Loader2,
+  RefreshCw,
   Sparkles,
   Trash2,
   X,
@@ -44,7 +47,7 @@ function MiniPreviewGauge({ score }: { score: number }) {
   const offset = circumference - (score / 100) * circumference;
 
   return (
-    <div className="relative shrink-0" style={{ width: size, height: size }}>
+    <div className="relative shrink-0 pointer-events-none" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="-rotate-90" aria-hidden="true">
         <circle
           cx={size / 2}
@@ -159,15 +162,10 @@ export function UploadWorkspace({
   const combinedError = localError || errorMessage;
 
   return (
-    <div className="space-y-5">
-      {/* Compact Hero Split with Radial Indigo/Violet Glow & Enhanced Preview Card */}
-      <section className="relative grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -inset-4 -z-10 rounded-3xl bg-[radial-gradient(ellipse_at_18%_25%,rgba(99,102,241,0.16),transparent_55%),radial-gradient(ellipse_at_82%_35%,rgba(139,92,246,0.14),transparent_52%)] opacity-45 dark:opacity-100 blur-2xl"
-        />
-
-        <div className="lg:col-span-7 rounded-2xl border border-zinc-200/80 dark:border-white/10 bg-white/85 dark:bg-white/[0.02] backdrop-blur-md p-5 sm:p-6 flex flex-col justify-between gap-4 transition-colors duration-200 hover:border-zinc-300 dark:hover:border-white/20">
+    <div className="space-y-6">
+      {/* Compact Hero Split & Enhanced Sample Analysis Preview */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        <div className="lg:col-span-7 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 bg-[radial-gradient(ellipse_at_top_left,rgba(99,102,241,0.08),transparent_58%)] shadow-xs p-6 flex flex-col justify-between gap-5">
           <div className="space-y-2.5">
             <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-indigo-600 dark:text-indigo-400">
               <span>ATS Diagnostics</span>
@@ -177,7 +175,7 @@ export function UploadWorkspace({
               <span>STAR Bullet Upgrades</span>
             </div>
 
-            <h1 className="text-xl sm:text-2xl lg:text-[26px] font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 leading-snug [text-wrap:balance]">
+            <h1 className="text-xl sm:text-2xl lg:text-[26px] font-semibold tracking-tight text-zinc-900 dark:text-zinc-50 leading-snug [text-wrap:balance]">
               Precision resume intelligence for modern engineering careers
             </h1>
 
@@ -186,12 +184,12 @@ export function UploadWorkspace({
             </p>
           </div>
 
-          <div className="flex items-center gap-3 pt-1">
+          <div className="flex flex-wrap items-center gap-3 pt-1">
             <button
               type="button"
               onClick={handleLoadDemoResume}
               disabled={isAnalyzing}
-              className="inline-flex items-center gap-2 rounded-full border border-indigo-500/30 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 px-4 py-2 text-xs sm:text-sm font-medium text-white shadow-sm shadow-indigo-500/20 transition-all whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2 text-xs sm:text-sm font-medium text-white transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Sparkles className="h-3.5 w-3.5" />
               Try Demo Resume
@@ -203,13 +201,13 @@ export function UploadWorkspace({
         </div>
 
         {/* Enhanced Sample Output Preview Card */}
-        <div className="lg:col-span-5 rounded-2xl border border-zinc-200/80 dark:border-white/10 bg-white/85 dark:bg-white/[0.02] backdrop-blur-md p-5 flex flex-col justify-between gap-3.5 transition-colors duration-200 hover:border-zinc-300 dark:hover:border-white/20">
-          <div className="flex items-center justify-between gap-3 border-b border-zinc-200/80 dark:border-white/10 pb-3">
+        <div className="lg:col-span-5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 bg-[radial-gradient(ellipse_at_top_right,rgba(16,185,129,0.07),transparent_58%)] shadow-xs p-5 sm:p-6 flex flex-col justify-between gap-4">
+          <div className="flex items-center justify-between gap-3 border-b border-zinc-200 dark:border-zinc-800 pb-3.5">
             <div className="min-w-0">
               <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
                 Sample Analysis Preview
               </div>
-              <div className="mt-0.5 text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+              <div className="mt-0.5 text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-50 truncate">
                 Senior Full-Stack AI Engineer
               </div>
             </div>
@@ -247,7 +245,7 @@ export function UploadWorkspace({
             ))}
           </div>
 
-          <div className="rounded-lg border border-zinc-200/80 dark:border-white/10 border-l-2 border-l-indigo-500 bg-zinc-50/80 dark:bg-zinc-950/60 p-3 space-y-1.5">
+          <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 border-l-2 border-l-indigo-500 bg-zinc-50 dark:bg-zinc-950 p-3.5 space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">
                 Sample STAR Rewrite
@@ -269,7 +267,7 @@ export function UploadWorkspace({
       {combinedError && (
         <div
           role="alert"
-          className="flex items-start gap-3 rounded-xl border border-red-300 dark:border-red-900/70 bg-red-50/90 dark:bg-red-950/50 backdrop-blur-sm px-4 py-3 text-sm text-red-800 dark:text-red-300"
+          className="flex items-start gap-3 rounded-xl border border-red-300 dark:border-red-900/70 bg-red-50 dark:bg-red-950/60 px-4 py-3.5 text-sm text-red-800 dark:text-red-200"
         >
           <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
           <div className="flex-1 min-w-0 break-words space-y-2">
@@ -279,8 +277,9 @@ export function UploadWorkspace({
                 <button
                   type="button"
                   onClick={() => window.location.reload()}
-                  className="inline-flex items-center rounded-md border border-red-400/50 dark:border-red-700/70 bg-white/80 dark:bg-red-900/40 px-2.5 py-1 text-xs font-medium text-red-900 dark:text-red-100 hover:bg-white dark:hover:bg-red-900/60 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-red-400/50 dark:border-red-700 bg-white dark:bg-red-900/40 px-2.5 py-1 text-xs font-medium text-red-900 dark:text-red-100 hover:bg-zinc-50 dark:hover:bg-red-900/60 transition-colors duration-150 cursor-pointer"
                 >
+                  <RefreshCw className="h-3 w-3" />
                   Reload Page
                 </button>
               )}
@@ -288,8 +287,9 @@ export function UploadWorkspace({
                 <button
                   type="button"
                   onClick={() => onAnalyze(selectedFile, jobDescription)}
-                  className="inline-flex items-center rounded-md border border-red-400/50 dark:border-red-700/70 bg-white/80 dark:bg-red-900/40 px-2.5 py-1 text-xs font-medium text-red-900 dark:text-red-100 hover:bg-white dark:hover:bg-red-900/60 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-red-400/50 dark:border-red-700 bg-white dark:bg-red-900/40 px-2.5 py-1 text-xs font-medium text-red-900 dark:text-red-100 hover:bg-zinc-50 dark:hover:bg-red-900/60 transition-colors duration-150 cursor-pointer"
                 >
+                  <RefreshCw className="h-3 w-3" />
                   Retry Scan
                 </button>
               )}
@@ -310,14 +310,14 @@ export function UploadWorkspace({
       )}
 
       {isAnalyzing ? (
-        <div className="rounded-2xl border border-zinc-200/80 dark:border-white/10 bg-white/85 dark:bg-white/[0.02] backdrop-blur-md p-8">
+        <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 sm:p-8">
           <div className="max-w-lg mx-auto">
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-500">
                 <Loader2 className="h-5 w-5 animate-spin" />
               </div>
               <div>
-                <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                <h2 className="text-base font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
                   Analyzing {selectedFile?.name}
                 </h2>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -335,10 +335,10 @@ export function UploadWorkspace({
                     key={step}
                     className={`flex items-center gap-3 rounded-lg border px-4 py-2.5 text-sm transition-colors ${
                       isCurrent
-                        ? 'border-indigo-500/40 bg-indigo-500/10 text-zinc-900 dark:text-zinc-100 font-medium'
+                        ? 'border-indigo-500/40 bg-indigo-500/10 text-zinc-900 dark:text-zinc-50 font-medium'
                         : isDone
                           ? 'border-emerald-500/25 bg-emerald-500/5 text-emerald-700 dark:text-emerald-300'
-                          : 'border-zinc-200 dark:border-white/10 text-zinc-500 dark:text-zinc-500'
+                          : 'border-zinc-200 dark:border-zinc-800 text-zinc-500 dark:text-zinc-500'
                     }`}
                   >
                     {isDone ? (
@@ -385,12 +385,12 @@ export function UploadWorkspace({
                     fileInputRef.current?.click();
                   }
                 }}
-                className={`group flex-1 min-h-[196px] flex flex-col items-center justify-center rounded-2xl border border-dashed p-5 text-center cursor-pointer transition-all duration-200 backdrop-blur-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                className={`group flex-1 min-h-[196px] flex flex-col items-center justify-center rounded-2xl border border-dashed shadow-xs p-6 text-center cursor-pointer transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                   isDragging
                     ? 'border-indigo-500 bg-indigo-500/10'
                     : selectedFile
-                      ? 'border-emerald-500/60 bg-white/85 dark:bg-white/[0.03]'
-                      : 'border-zinc-300 dark:border-white/15 bg-white/80 dark:bg-white/[0.02] hover:border-indigo-500/70 hover:bg-indigo-500/[0.03] dark:hover:bg-indigo-500/[0.04]'
+                      ? 'border-emerald-500/60 bg-white dark:bg-zinc-900'
+                      : 'border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:border-indigo-500/70 hover:bg-indigo-500/[0.03] dark:hover:bg-indigo-500/[0.05]'
                 }`}
               >
                 <input
@@ -407,7 +407,7 @@ export function UploadWorkspace({
                       <FileText className="h-5 w-5" />
                     </div>
                     <div>
-                      <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate max-w-[280px] mx-auto">
+                      <p className="text-sm font-medium text-zinc-900 dark:text-zinc-50 truncate max-w-[280px] mx-auto">
                         {selectedFile.name}
                       </p>
                       <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400 font-mono tabular-nums">
@@ -424,7 +424,7 @@ export function UploadWorkspace({
                           e.stopPropagation();
                           setSelectedFile(null);
                         }}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-red-500 transition-colors"
+                        className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-red-500 transition-colors cursor-pointer"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         Remove
@@ -433,22 +433,22 @@ export function UploadWorkspace({
                   </div>
                 ) : (
                   <div className="space-y-3">
-                    <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl border border-zinc-200/80 dark:border-white/10 bg-zinc-100/80 dark:bg-white/[0.04] text-zinc-600 dark:text-zinc-300 group-hover:text-indigo-500 group-hover:border-indigo-500/30 transition-colors">
+                    <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-zinc-600 dark:text-zinc-300 group-hover:text-indigo-500 group-hover:border-indigo-500/40 transition-colors">
                       <FileUp className="h-5 w-5" />
                     </div>
                     <div>
-                      <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                      <p className="text-sm font-medium text-zinc-900 dark:text-zinc-50">
                         Drop your resume here, or click to browse
                       </p>
                       <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                        Native layout parsing & structured skill extraction
+                        Native layout parsing &amp; structured skill extraction
                       </p>
                     </div>
                     <div className="flex items-center justify-center gap-1.5 pt-0.5">
                       {['PDF', 'DOCX', 'TXT'].map((fmt) => (
                         <span
                           key={fmt}
-                          className="rounded border border-zinc-200 dark:border-white/10 bg-zinc-100/70 dark:bg-white/[0.04] px-2 py-0.5 font-mono text-[10px] font-medium text-zinc-600 dark:text-zinc-400"
+                          className="rounded border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 px-2 py-0.5 font-mono text-[10px] font-medium text-zinc-600 dark:text-zinc-400"
                         >
                           {fmt}
                         </span>
@@ -473,16 +473,18 @@ export function UploadWorkspace({
                     <button
                       type="button"
                       onClick={() => setJobDescription('')}
-                      className="text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors duration-150 cursor-pointer"
                     >
+                      <Eraser className="h-3 w-3" />
                       Clear
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => setJobDescription(SAMPLE_JOB_DESCRIPTION)}
-                    className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline whitespace-nowrap cursor-pointer"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline whitespace-nowrap cursor-pointer"
                   >
+                    <ClipboardPaste className="h-3 w-3" />
                     Fill Sample JD
                   </button>
                 </div>
@@ -493,7 +495,7 @@ export function UploadWorkspace({
                 value={jobDescription}
                 onChange={(e) => setJobDescription(e.target.value)}
                 placeholder="Paste a target job posting here to compute keyword alignment and role-specific match scoring. Leave blank to benchmark against your #1 AI-recommended career role."
-                className="flex-1 min-h-[196px] w-full resize-none rounded-2xl border border-zinc-200/80 dark:border-white/10 bg-white/85 dark:bg-white/[0.02] backdrop-blur-md p-4 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 transition-colors hover:border-zinc-300 dark:hover:border-white/20 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="flex-1 min-h-[196px] w-full resize-none rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-xs p-5 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 transition-colors duration-150 hover:border-zinc-300 dark:hover:border-zinc-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
               <div className="mt-1.5 flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
                 <span>Leave empty for automatic top-role matching</span>
@@ -503,8 +505,8 @@ export function UploadWorkspace({
           </div>
 
           {/* Prominent Primary CTA Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-200/80 dark:border-white/10 bg-white/85 dark:bg-white/[0.02] backdrop-blur-md px-5 py-3.5">
-            <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-xs px-5 py-4">
+            <div className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
               <Check className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
               <span>Reports save automatically to History for version comparison and PDF export.</span>
             </div>
@@ -512,7 +514,7 @@ export function UploadWorkspace({
             <button
               type="submit"
               disabled={!selectedFile}
-              className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-45 disabled:pointer-events-none px-6 py-2.5 text-sm font-medium text-white shadow-sm shadow-indigo-500/20 transition-all whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-45 disabled:cursor-not-allowed px-6 py-2.5 text-sm font-medium text-white transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer"
             >
               Analyze Resume
               <ArrowRight className="h-4 w-4" />
