@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { DEMO_RESUME_FILENAME, DEMO_RESUME_TEXT, SAMPLE_JOB_DESCRIPTION } from '../data/demoResume';
+import { formatErrorMessage } from '../utils/formatError';
 
 interface UploadWorkspaceProps {
   isAnalyzing: boolean;
@@ -159,7 +160,12 @@ export function UploadWorkspace({
     onAnalyze(demoFile, jobDescription);
   };
 
-  const combinedError = localError || errorMessage;
+  const rawCombinedError = localError || errorMessage;
+  const combinedError = rawCombinedError
+    ? typeof rawCombinedError === 'string' && rawCombinedError !== '[object Object]'
+      ? rawCombinedError
+      : formatErrorMessage(rawCombinedError, 'Unable to complete resume analysis.')
+    : null;
 
   return (
     <div className="space-y-6">

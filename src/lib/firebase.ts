@@ -59,8 +59,20 @@ export function handleFirestoreError(
   operationType: OperationType,
   path: string | null
 ): never {
+  console.error('Firestore operation failed:', error);
+  let serializedError = 'Firestore operation failed';
+  try {
+    serializedError =
+      error instanceof Error
+        ? error.message
+        : typeof error === 'string'
+          ? error
+          : JSON.stringify(error);
+  } catch {
+    serializedError = 'Firestore operation failed';
+  }
   const errInfo: FirestoreErrorInfo = {
-    error: error instanceof Error ? error.message : String(error),
+    error: serializedError,
     authInfo: {
       userId: auth.currentUser?.uid,
       email: auth.currentUser?.email,
@@ -83,9 +95,15 @@ export function handleFirestoreError(
 async function testConnection() {
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
+  } catch (error: unknown) {
+    const msg =
+      error instanceof Error
+        ? error.message
+        : typeof error === 'string'
+          ? error
+          : JSON.stringify(error);
+    if (msg.includes('the client is offline')) {
+      console.error('Please check your Firebase configuration.', error);
     }
   }
 }
@@ -154,8 +172,8 @@ export async function signInWithGoogle(): Promise<AuthUser> {
   const credential = await signInWithPopup(auth, googleProvider);
   try {
     await syncUserProfile(credential.user);
-  } catch {
-    // Profile sync errors are already logged via handleFirestoreError; keep auth session active
+  } catch (syncErr: unknown) {
+    console.error('Non-fatal Firestore profile sync failure:', syncErr);
   }
   return mapFirebaseUser(credential.user);
 }
@@ -177,7 +195,18 @@ export function isPopupBlockedError(error: unknown): boolean {
     typeof error === 'object' && error !== null && 'code' in error
       ? String((error as { code?: unknown }).code || '')
       : '';
-  const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+  let msg = '';
+  try {
+    msg = (
+      error instanceof Error
+        ? error.message
+        : typeof error === 'string'
+          ? error
+          : JSON.stringify(error)
+    ).toLowerCase();
+  } catch {
+    msg = '';
+  }
 
   return (
     code === 'auth/popup-blocked' ||
@@ -185,7 +214,7 @@ export function isPopupBlockedError(error: unknown): boolean {
     code === 'auth/operation-not-supported-in-this-environment' ||
     code === 'auth/internal-error' ||
     code === 'auth/network-request-failed' ||
-    msg.includes('popup') && msg.includes('block') ||
+    (msg.includes('popup') && msg.includes('block')) ||
     msg.includes('unauthorized-domain') ||
     msg.includes('cross-origin')
   );

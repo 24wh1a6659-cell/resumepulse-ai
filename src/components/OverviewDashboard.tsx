@@ -42,8 +42,8 @@ export function OverviewDashboard({
       setTimeout(() => {
         setCopiedId((current) => (current === id ? null : current));
       }, 2000);
-    } catch {
-      // Clipboard API unavailable in restricted contexts
+    } catch (clipboardErr: unknown) {
+      console.error('Clipboard write unavailable:', clipboardErr);
     }
   };
 

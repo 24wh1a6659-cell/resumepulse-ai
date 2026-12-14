@@ -36,6 +36,7 @@ import {
   exportAnalysisAsPdf,
 } from './utils/exportReport';
 import { isValidAnalysisResult, isValidHistoryItem } from './utils/validateAnalysis';
+import { formatErrorMessage } from './utils/formatError';
 
 type NavTab = 'analyze' | 'careers' | 'roadmap' | 'interview' | 'history';
 
@@ -59,8 +60,8 @@ function loadInitialHistory(): AnalysisHistoryItem[] {
         return parsed.filter(isValidHistoryItem);
       }
     }
-  } catch {
-    // Ignore corrupt storage
+  } catch (storageErr: unknown) {
+    console.error('Failed to read history from localStorage:', storageErr);
   }
   return [];
 }
@@ -71,8 +72,8 @@ export default function App() {
     try {
       const saved = localStorage.getItem(THEME_STORAGE_KEY);
       if (saved === 'light') return false;
-    } catch {
-      // Fallback to dark mode
+    } catch (storageErr: unknown) {
+      console.error('Failed to read theme preference from localStorage:', storageErr);
     }
     return true;
   });
@@ -108,16 +109,16 @@ export default function App() {
     }
     try {
       localStorage.setItem(THEME_STORAGE_KEY, isDarkMode ? 'dark' : 'light');
-    } catch {
-      // Ignore storage errors
+    } catch (storageErr: unknown) {
+      console.error('Failed to save theme preference to localStorage:', storageErr);
     }
   }, [isDarkMode]);
 
   useEffect(() => {
     try {
       localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(history));
-    } catch {
-      // Ignore quota exceeded
+    } catch (storageErr: unknown) {
+      console.error('Failed to persist scan history to localStorage:', storageErr);
     }
   }, [history]);
 
@@ -131,13 +132,13 @@ export default function App() {
       const signedInUser = await signInWithGoogle();
       setUser(signedInUser);
     } catch (error: unknown) {
+      console.error('Google sign-in error:', error);
       const elapsed = Date.now() - startedAt;
       if (isUserCancelledError(error) && elapsed >= 350) {
         return;
       }
 
-      const rawMessage =
-        error instanceof Error ? error.message : 'Unable to open Google sign-in popup.';
+      const rawMessage = formatErrorMessage(error, 'Unable to open Google sign-in popup.');
 
       if (isPopupBlockedError(error) || (isUserCancelledError(error) && elapsed < 350)) {
         setAuthBanner({
@@ -172,8 +173,8 @@ export default function App() {
       if (user && !user.isDemoFallback) {
         await signOutFromFirebase();
       }
-    } catch {
-      // Clear local session state cleanly even if network sign-out is interrupted
+    } catch (signOutErr: unknown) {
+      console.error('Sign-out error:', signOutErr);
     } finally {
       setUser(null);
     }
@@ -230,14 +231,15 @@ export default function App() {
       try {
         response = await postAnalysis();
       } catch (firstNetworkErr: unknown) {
+        console.error('Initial /api/analyze request failed, retrying once:', firstNetworkErr);
         await new Promise((resolve) => setTimeout(resolve, 600));
         try {
           response = await postAnalysis();
         } catch (retryNetworkErr: unknown) {
-          const detail =
-            retryNetworkErr instanceof Error
-              ? `${retryNetworkErr.name}: ${retryNetworkErr.message}`
-              : String(retryNetworkErr || firstNetworkErr);
+          const detail = formatErrorMessage(
+            retryNetworkErr ?? firstNetworkErr,
+            'Network connection interrupted'
+          );
           throw new Error(
             `Network request to /api/analyze failed (${detail}). Please check your connection or try again in a moment.`
           );
@@ -292,12 +294,16 @@ export default function App() {
             }
             const event = JSON.parse(line) as {
               type?: string;
-              error?: string;
+              error?: unknown;
               status?: number;
               analysis?: unknown;
             };
             if (event.type === 'error') {
-              throw new Error(event.error || `Server error (${event.status || 500})`);
+              const errMsg = formatErrorMessage(
+                event.error,
+                `Server error (${event.status || 500})`
+              );
+              throw new Error(errMsg);
             }
             if (event.type === 'result') {
               analysisPayload = event.analysis;
@@ -312,11 +318,12 @@ export default function App() {
           throwHtmlOrProxyError(response.status, response.statusText, rawText);
         }
 
-        let data: { error?: string; analysis?: unknown } = {};
+        let data: { error?: unknown; analysis?: unknown } = {};
         if (rawText) {
           try {
-            data = JSON.parse(rawText) as { error?: string; analysis?: unknown };
-          } catch {
+            data = JSON.parse(rawText) as { error?: unknown; analysis?: unknown };
+          } catch (parseErr: unknown) {
+            console.error('Failed to parse /api/analyze JSON response:', parseErr, rawText.slice(0, 400));
             if (!response.ok) {
               throw new Error(
                 `HTTP ${response.status} ${response.statusText || 'Error'}: ${rawText.slice(0, 240)}`
@@ -327,9 +334,11 @@ export default function App() {
         }
 
         if (!response.ok) {
-          throw new Error(
-            data.error || `Server error (${response.status} ${response.statusText || ''})`.trim()
+          const errMsg = formatErrorMessage(
+            data?.error ?? data,
+            `Server error (${response.status} ${response.statusText || ''})`.trim()
           );
+          throw new Error(errMsg);
         }
 
         analysisPayload = data?.analysis;
@@ -354,12 +363,7 @@ export default function App() {
       setShowUploader(false);
       setActiveTab('analyze');
     } catch (err: unknown) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : typeof err === 'string'
-            ? err
-            : 'Unable to complete resume analysis.';
+      const message = formatErrorMessage(err, 'Unable to complete resume analysis.');
       setErrorMessage(message);
     } finally {
       setIsAnalyzing(false);

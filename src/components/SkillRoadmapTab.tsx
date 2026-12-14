@@ -31,8 +31,8 @@ export function SkillRoadmapTab({ analysisId, roadmap, targetLabel }: SkillRoadm
           return parsed as Record<string, boolean>;
         }
       }
-    } catch {
-      // Ignore corrupt progress data
+    } catch (storageErr: unknown) {
+      console.error('Failed to read roadmap progress from localStorage:', storageErr);
     }
     return {};
   });
@@ -45,8 +45,8 @@ export function SkillRoadmapTab({ analysisId, roadmap, targetLabel }: SkillRoadm
       const next = { ...prev, [taskKey]: !prev[taskKey] };
       try {
         localStorage.setItem(storageKey, JSON.stringify(next));
-      } catch {
-        // Ignore storage quota errors
+      } catch (storageErr: unknown) {
+        console.error('Failed to persist roadmap progress to localStorage:', storageErr);
       }
       return next;
     });

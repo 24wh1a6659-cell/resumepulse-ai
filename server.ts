@@ -34,12 +34,12 @@ const upload = multer({
 const skillDimensionsSchema: Schema = {
   type: Type.OBJECT,
   properties: {
-    frontendUi: { type: Type.INTEGER, description: 'Score 0-100 for Frontend & UI skills.' },
-    backendApis: { type: Type.INTEGER, description: 'Score 0-100 for Backend & APIs skills.' },
-    dataMl: { type: Type.INTEGER, description: 'Score 0-100 for Data & ML skills.' },
-    cloudDevops: { type: Type.INTEGER, description: 'Score 0-100 for Cloud & DevOps skills.' },
-    systemDesign: { type: Type.INTEGER, description: 'Score 0-100 for System Design skills.' },
-    productLeadership: { type: Type.INTEGER, description: 'Score 0-100 for Product & Leadership skills.' },
+    frontendUi: { type: Type.NUMBER, description: 'Score 0-100 for Frontend & UI skills.' },
+    backendApis: { type: Type.NUMBER, description: 'Score 0-100 for Backend & APIs skills.' },
+    dataMl: { type: Type.NUMBER, description: 'Score 0-100 for Data & ML skills.' },
+    cloudDevops: { type: Type.NUMBER, description: 'Score 0-100 for Cloud & DevOps skills.' },
+    systemDesign: { type: Type.NUMBER, description: 'Score 0-100 for System Design skills.' },
+    productLeadership: { type: Type.NUMBER, description: 'Score 0-100 for Product & Leadership skills.' },
   },
   required: ['frontendUi', 'backendApis', 'dataMl', 'cloudDevops', 'systemDesign', 'productLeadership'],
 };
@@ -48,7 +48,7 @@ const subScoreSchema: Schema = {
   type: Type.OBJECT,
   properties: {
     label: { type: Type.STRING },
-    score: { type: Type.INTEGER, description: 'Score between 0 and 100.' },
+    score: { type: Type.NUMBER, description: 'Score between 0 and 100.' },
     feedback: { type: Type.STRING, description: 'Concise 1-sentence diagnostic feedback.' },
   },
   required: ['label', 'score', 'feedback'],
@@ -83,7 +83,7 @@ const analysisResponseSchema: Schema = {
     atsReadiness: {
       type: Type.OBJECT,
       properties: {
-        overallScore: { type: Type.INTEGER, description: 'ATS Readiness Score 0-100.' },
+        overallScore: { type: Type.NUMBER, description: 'ATS Readiness Score 0-100.' },
         verdict: { type: Type.STRING, description: 'Short 2-4 word readiness rating, e.g., Strong ATS Fit, Needs Quantification' },
         subScores: {
           type: Type.OBJECT,
@@ -106,14 +106,13 @@ const analysisResponseSchema: Schema = {
     jobMatch: {
       type: Type.OBJECT,
       properties: {
-        score: { type: Type.INTEGER, description: 'Job or #1 Recommended Role Match Score 0-100.' },
+        score: { type: Type.NUMBER, description: 'Job or #1 Recommended Role Match Score 0-100.' },
         targetLabel: { type: Type.STRING, description: 'Name of target JD role or the #1 recommended role if no JD was provided.' },
-        hasCustomJobDescription: { type: Type.BOOLEAN },
         summary: { type: Type.STRING, description: '2-sentence alignment analysis.' },
         matchedKeywords: { type: Type.ARRAY, items: { type: Type.STRING }, description: '8-15 relevant keywords found in resume.' },
         missingKeywords: { type: Type.ARRAY, items: { type: Type.STRING }, description: '5-10 critical missing keywords for the target role/JD.' },
       },
-      required: ['score', 'targetLabel', 'hasCustomJobDescription', 'summary', 'matchedKeywords', 'missingKeywords'],
+      required: ['score', 'targetLabel', 'summary', 'matchedKeywords', 'missingKeywords'],
     },
     careerMatches: {
       type: Type.ARRAY,
@@ -123,7 +122,7 @@ const analysisResponseSchema: Schema = {
         properties: {
           id: { type: Type.STRING },
           roleTitle: { type: Type.STRING },
-          matchPercentage: { type: Type.INTEGER },
+          matchPercentage: { type: Type.NUMBER },
           salaryBand: { type: Type.STRING, description: 'Realistic US compensation range, e.g. $145,000 - $185,000' },
           growthOutlook: { type: Type.STRING, description: 'e.g., High Demand (+22% YoY)' },
           summary: { type: Type.STRING },
@@ -152,10 +151,10 @@ const analysisResponseSchema: Schema = {
       items: {
         type: Type.OBJECT,
         properties: {
-          weekNumber: { type: Type.INTEGER },
+          weekNumber: { type: Type.NUMBER },
           theme: { type: Type.STRING },
           focusTags: { type: Type.ARRAY, items: { type: Type.STRING } },
-          estimatedHours: { type: Type.INTEGER },
+          estimatedHours: { type: Type.NUMBER },
           learningTasks: { type: Type.ARRAY, items: { type: Type.STRING } },
           miniProjectTitle: { type: Type.STRING },
           miniProjectDescription: { type: Type.STRING },
@@ -231,10 +230,77 @@ const analysisResponseSchema: Schema = {
   ],
 };
 
+function unwrapServerMessage(value: unknown, depth = 0): string | null {
+  if (depth > 3 || value === null || value === undefined) return null;
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed || trimmed === '[object Object]') return null;
+    if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+      try {
+        const parsed = JSON.parse(trimmed) as unknown;
+        const inner = unwrapServerMessage(parsed, depth + 1);
+        if (inner) return inner;
+      } catch {
+        // Keep string as-is
+      }
+    }
+    return trimmed;
+  }
+  if (typeof value === 'object') {
+    const rec = value as Record<string, unknown>;
+    if (typeof rec.message === 'string' && rec.message.trim() && rec.message !== '[object Object]') {
+      return rec.message.trim();
+    }
+    if ('error' in rec && rec.error !== undefined) {
+      const nested = unwrapServerMessage(rec.error, depth + 1);
+      if (nested) return nested;
+    }
+  }
+  return null;
+}
+
+function extractServerErrorMessage(err: unknown, fallback = 'Unexpected server error.'): string {
+  console.error('ResumePulse server error:', err);
+  if (err instanceof Error) {
+    const msg = unwrapServerMessage(err.message);
+    if (msg) {
+      return msg;
+    }
+    if ('cause' in err && err.cause !== undefined) {
+      return extractServerErrorMessage(err.cause, fallback);
+    }
+    return fallback;
+  }
+  if (typeof err === 'string') {
+    return unwrapServerMessage(err) || fallback;
+  }
+  if (err !== null && err !== undefined) {
+    const nested = unwrapServerMessage(err);
+    if (nested) return nested;
+    try {
+      const serialized = JSON.stringify(err);
+      if (serialized && serialized !== '{}' && serialized !== 'null') {
+        return serialized;
+      }
+    } catch {
+      // Ignore circular serialization errors
+    }
+  }
+  return fallback;
+}
+
 function getGeminiClient(): GoogleGenAI {
-  const apiKey = process.env.CUSTOM_GEMINI_API_KEY?.trim();
-  if (!apiKey || apiKey === 'MY_CUSTOM_GEMINI_API_KEY') {
-    throw new Error('CUSTOM_GEMINI_API_KEY is not configured. Please add your Gemini API key in Settings > Secrets.');
+  const apiKey = (
+    process.env.GEMINI_API_KEY ||
+    process.env.API_KEY ||
+    process.env.CUSTOM_GEMINI_API_KEY
+  )?.trim();
+  if (
+    !apiKey ||
+    apiKey === 'MY_GEMINI_API_KEY' ||
+    apiKey === 'MY_CUSTOM_GEMINI_API_KEY'
+  ) {
+    throw new Error('Missing API Key: Configure GEMINI_API_KEY in Settings > Secrets.');
   }
   return new GoogleGenAI({
     apiKey,
@@ -279,9 +345,9 @@ ${
 """
 ${jobDescription.trim().slice(0, 10000)}
 """
-Score "jobMatch" against this JD (hasCustomJobDescription: true, targetLabel: job title from JD).`
+Score "jobMatch" against this target JD (targetLabel: job title from JD).`
     : `NO CUSTOM JOB DESCRIPTION PROVIDED.
-Rank top 3 best-fit roles in "careerMatches", and evaluate "jobMatch" against the #1 role (hasCustomJobDescription: false, targetLabel: #1 role title).`
+Rank top 3 best-fit roles in "careerMatches", and evaluate "jobMatch" against the #1 role (targetLabel: #1 role title).`
 }
 
 Guidelines:
@@ -491,92 +557,34 @@ async function startServer() {
         let response;
         let lastModelError: unknown;
 
-        // Stage 1: Hedged fast race — start gemini-4-hydrogen (LOW thinking), and if still pending after 2.5s
-        // (or if it fails early), start ultra-fast gemini-3.1-flash-lite in parallel. First valid result wins.
+        // Stage 1: Primary gemini-2.5-flash (supports native PDF inlineData & flat schema cleanly)
         const stage1Start = Date.now();
         try {
-          response = await runWithTimeout('primary-stage', 15000, async (stageSignal) => {
-            const p1Controller = new AbortController();
-            const p2Controller = new AbortController();
-            const onStageAbort = () => {
-              p1Controller.abort(stageSignal.reason);
-              p2Controller.abort(stageSignal.reason);
-            };
-            stageSignal.addEventListener('abort', onStageAbort, { once: true });
-
-            let hedgeTimer: ReturnType<typeof setTimeout> | null = null;
-            let triggerHedge!: () => void;
-            const hedgeGate = new Promise<void>((resolve) => {
-              triggerHedge = resolve;
-            });
-            hedgeTimer = setTimeout(triggerHedge, 2500);
-
-            const p1 = runModelDirect('gemini-4-hydrogen', true, p1Controller.signal)
-              .then((res) => {
-                if (hedgeTimer) clearTimeout(hedgeTimer);
-                p2Controller.abort(new Error('Primary model succeeded first'));
-                console.info(`Analysis completed with gemini-4-hydrogen in ${Date.now() - stage1Start}ms.`);
-                return res;
-              })
-              .catch((err) => {
-                if (hedgeTimer) clearTimeout(hedgeTimer);
-                const msg = err instanceof Error ? err.message : String(err);
-                attemptErrors.push(`gemini-4-hydrogen: ${msg.slice(0, 100)}`);
-                triggerHedge();
-                throw err;
-              });
-
-            const p2 = hedgeGate.then(() => {
-              if (stageSignal.aborted || p2Controller.signal.aborted) {
-                throw new Error('Cancelled before hedge start');
-              }
-              return runModelDirect('gemini-3.1-flash-lite', false, p2Controller.signal)
-                .then((res) => {
-                  p1Controller.abort(new Error('Hedge model succeeded first'));
-                  console.info(`Analysis completed with gemini-3.1-flash-lite in ${Date.now() - stage1Start}ms.`);
-                  return res;
-                })
-                .catch((err) => {
-                  const msg = err instanceof Error ? err.message : String(err);
-                  if (!msg.includes('Primary model succeeded first') && !msg.includes('Cancelled before hedge')) {
-                    attemptErrors.push(`gemini-3.1-flash-lite: ${msg.slice(0, 100)}`);
-                  }
-                  throw err;
-                });
-            });
-
-            try {
-              return await Promise.any([p1, p2]);
-            } finally {
-              if (hedgeTimer) clearTimeout(hedgeTimer);
-              stageSignal.removeEventListener('abort', onStageAbort);
-            }
-          });
+          response = await runWithTimeout('gemini-2.5-flash', 20000, (signal) =>
+            runModelDirect('gemini-2.5-flash', false, signal)
+          );
+          console.info(`Analysis completed with gemini-2.5-flash in ${Date.now() - stage1Start}ms.`);
         } catch (stage1Err: unknown) {
-          lastModelError = stage1Err instanceof AggregateError ? stage1Err.errors[0] : stage1Err;
-          const s1Msg = lastModelError instanceof Error ? lastModelError.message : String(lastModelError || '');
+          lastModelError = stage1Err;
+          const s1Msg = extractServerErrorMessage(stage1Err, 'Primary model request failed');
+          attemptErrors.push(`gemini-2.5-flash: ${s1Msg.slice(0, 160)}`);
           const isAuthOrConfigError =
+            s1Msg.includes('Missing API Key') ||
             s1Msg.includes('API_KEY_INVALID') ||
             s1Msg.includes('PERMISSION_DENIED') ||
             s1Msg.includes('free tier is not available') ||
-            s1Msg.includes('billing') ||
-            s1Msg.includes('CUSTOM_GEMINI_API_KEY');
+            s1Msg.includes('billing');
           if (isAuthOrConfigError) {
-            throw lastModelError;
+            throw stage1Err;
           }
-          console.info(`Primary Flash stage unavailable in ${Date.now() - stage1Start}ms; running parallel fallback race.`);
+          console.info(`Primary gemini-2.5-flash unavailable in ${Date.now() - stage1Start}ms; trying fallback models.`);
         }
 
-        // Stage 2: Parallel fallback race (gemini-3-flash-preview LOW thinking + gemma-4-31b-it) capped at 14s
+        // Stage 2: Parallel fallback race (gemini-4-hydrogen LOW thinking + gemini-3.5-flash-lite)
         if (!response) {
           const stage2Start = Date.now();
           try {
-            const jsonContractPrompt = `\n\nCRITICAL OUTPUT FORMAT:\nReturn ONLY a single valid JSON object (no markdown fences, no commentary) matching this exact TypeScript shape:\n{\n  "candidateProfile": { "fullName": string, "headline": string, "yearsOfExperience": number, "experienceLevel": string, "locationOrSummary": string, "educationSummary": string, "categorizedSkills": [{ "category": string, "skills": string[] }] },\n  "atsReadiness": { "overallScore": number, "verdict": string, "subScores": { "sectionCompleteness": { "label": "Section Completeness", "score": number, "feedback": string }, "actionVerbs": { "label": "Action Verbs", "score": number, "feedback": string }, "quantifiedImpact": { "label": "Quantified Impact", "score": number, "feedback": string }, "formattingReadability": { "label": "Formatting & Readability", "score": number, "feedback": string } }, "improvementTips": string[] },\n  "jobMatch": { "score": number, "targetLabel": string, "hasCustomJobDescription": boolean, "summary": string, "matchedKeywords": string[], "missingKeywords": string[] },\n  "careerMatches": [{ "id": string, "roleTitle": string, "matchPercentage": number, "salaryBand": string, "growthOutlook": string, "summary": string, "matchingSkills": string[], "missingSkills": string[], "candidateDimensions": { "frontendUi": number, "backendApis": number, "dataMl": number, "cloudDevops": number, "systemDesign": number, "productLeadership": number }, "benchmarkDimensions": { "frontendUi": number, "backendApis": number, "dataMl": number, "cloudDevops": number, "systemDesign": number, "productLeadership": number } }],\n  "upskillingRoadmap": [{ "weekNumber": number, "theme": string, "focusTags": string[], "estimatedHours": number, "learningTasks": string[], "miniProjectTitle": string, "miniProjectDescription": string, "deliverable": string }],\n  "starRewrites": [{ "id": string, "sectionContext": string, "originalBullet": string, "upgradedBullet": string, "rationale": string, "impactFocus": string }],\n  "interviewQuestions": [{ "id": string, "category": "Technical"|"Project Deep-Dive"|"System Design"|"Gap Assessment"|"Behavioral", "difficulty": "Foundational"|"Intermediate"|"Senior / Deep", "question": string, "contextReference": string, "howToAnswer": { "keyPoints": string[], "whatTheyTest": string, "pitfallToAvoid": string } }]\n}`;
-            const gemmaParts = contents.map((part) =>
-              'text' in part ? { text: `${part.text}${jsonContractPrompt}` } : part
-            );
-
-            response = await runWithTimeout('fallback-stage', 14000, async (stageSignal) => {
+            response = await runWithTimeout('fallback-stage', 16000, async (stageSignal) => {
               const f1Controller = new AbortController();
               const f2Controller = new AbortController();
               const onAbort = () => {
@@ -585,32 +593,27 @@ async function startServer() {
               };
               stageSignal.addEventListener('abort', onAbort, { once: true });
 
-              const f1 = runModelDirect('gemini-3-flash-preview', true, f1Controller.signal)
+              const f1 = runModelDirect('gemini-4-hydrogen', true, f1Controller.signal)
                 .then((res) => {
-                  f2Controller.abort(new Error('Fallback flash succeeded first'));
-                  console.info(`Analysis completed with fallback gemini-3-flash-preview in ${Date.now() - stage2Start}ms.`);
+                  f2Controller.abort(new Error('Fallback gemini-4-hydrogen succeeded first'));
+                  console.info(`Analysis completed with fallback gemini-4-hydrogen in ${Date.now() - stage2Start}ms.`);
                   return res;
                 })
                 .catch((err) => {
-                  const msg = err instanceof Error ? err.message : String(err);
-                  attemptErrors.push(`gemini-3-flash-preview: ${msg.slice(0, 100)}`);
+                  const msg = extractServerErrorMessage(err, 'Fallback model failed');
+                  attemptErrors.push(`gemini-4-hydrogen: ${msg.slice(0, 140)}`);
                   throw err;
                 });
 
-              const f2 = ai.models
-                .generateContent({
-                  model: 'gemma-4-31b-it',
-                  contents: { parts: gemmaParts },
-                  config: { abortSignal: f2Controller.signal },
-                })
+              const f2 = runModelDirect('gemini-3.5-flash-lite', false, f2Controller.signal)
                 .then((res) => {
-                  f1Controller.abort(new Error('Fallback gemma succeeded first'));
-                  console.info(`Analysis completed with fallback gemma-4-31b-it in ${Date.now() - stage2Start}ms.`);
+                  f1Controller.abort(new Error('Fallback gemini-3.5-flash-lite succeeded first'));
+                  console.info(`Analysis completed with fallback gemini-3.5-flash-lite in ${Date.now() - stage2Start}ms.`);
                   return res;
                 })
                 .catch((err) => {
-                  const msg = err instanceof Error ? err.message : String(err);
-                  attemptErrors.push(`gemma-4-31b-it: ${msg.slice(0, 100)}`);
+                  const msg = extractServerErrorMessage(err, 'Fallback lite model failed');
+                  attemptErrors.push(`gemini-3.5-flash-lite: ${msg.slice(0, 140)}`);
                   throw err;
                 });
 
@@ -621,13 +624,13 @@ async function startServer() {
               }
             });
           } catch (stage2Err: unknown) {
+            console.error('Fallback model stage failed:', stage2Err);
             lastModelError = stage2Err instanceof AggregateError ? stage2Err.errors[0] : stage2Err;
           }
         }
 
         if (!response) {
-          console.info('All Gemini model candidates returned temporary unavailability.');
-          const detail = lastModelError instanceof Error ? lastModelError.message : 'All models failed';
+          const detail = extractServerErrorMessage(lastModelError, 'All configured Gemini models failed.');
           const hitQuota = attemptErrors.some((e) => e.includes('429') || e.includes('RESOURCE_EXHAUSTED') || e.includes('quota'));
           if (
             detail.includes('503') ||
@@ -642,7 +645,7 @@ async function startServer() {
                 : 'Gemini models are temporarily experiencing high demand (503 UNAVAILABLE). Please wait a few seconds and click Retry Scan.'
             );
           }
-          throw lastModelError ?? new Error('All configured Gemini models failed to respond.');
+          throw lastModelError instanceof Error ? lastModelError : new Error(detail);
         }
 
         const rawText = (response.text ?? '').trim();
@@ -658,14 +661,16 @@ async function startServer() {
         let parsed: ResumeAnalysisResult;
         try {
           parsed = JSON.parse(cleanedJson) as ResumeAnalysisResult;
-        } catch {
+        } catch (parseErr: unknown) {
+          console.error('JSON parse failed on raw model output:', parseErr);
           const startIdx = cleanedJson.indexOf('{');
           const endIdx = cleanedJson.lastIndexOf('}');
           if (startIdx !== -1 && endIdx > startIdx) {
             cleanedJson = cleanedJson.slice(startIdx, endIdx + 1);
             try {
               parsed = JSON.parse(cleanedJson) as ResumeAnalysisResult;
-            } catch {
+            } catch (fallbackParseErr: unknown) {
+              console.error('Fallback JSON slice parse failed:', fallbackParseErr);
               return sendErrorResponse(502, 'The AI returned malformed JSON. Please retry the scan.');
             }
           } else {
@@ -689,6 +694,7 @@ async function startServer() {
           );
         }
 
+        parsed.jobMatch.hasCustomJobDescription = jobDescription.trim().length > 0;
         setCachedAnalysis(cacheKey, parsed);
 
         if (pingInterval) {
@@ -704,38 +710,31 @@ async function startServer() {
         }
         return res.json({ analysis: parsed });
       } catch (innerErr: unknown) {
-        const message =
-          innerErr instanceof Error ? innerErr.message : 'Unexpected server error during resume analysis.';
-        if (message.includes('CUSTOM_GEMINI_API_KEY is not configured')) {
-          console.info('Resume analysis skipped: CUSTOM_GEMINI_API_KEY is not configured.');
+        const message = extractServerErrorMessage(innerErr, 'Unexpected server error during resume analysis.');
+        if (message.includes('Missing API Key')) {
           return sendErrorResponse(
             500,
-            'CUSTOM_GEMINI_API_KEY is not configured in the server environment. Please add your Gemini API key as CUSTOM_GEMINI_API_KEY in Settings > Secrets and reload the preview.'
+            'Missing API Key: Please configure GEMINI_API_KEY in Settings > Secrets and reload the preview.'
           );
         }
         if (message.includes('free tier is not available') || message.includes('billing')) {
-          console.info('Resume analysis blocked (403): Gemini API free tier is unavailable for the configured project.');
           return sendErrorResponse(403, `Gemini API error (403): ${message}`);
         }
         if (message.includes('API_KEY_INVALID') || message.includes('PERMISSION_DENIED')) {
-          console.info('Resume analysis blocked (401): CUSTOM_GEMINI_API_KEY was rejected or lacks permission.');
           return sendErrorResponse(401, `Gemini API authentication error: ${message}`);
         }
         if (message.includes('RESOURCE_EXHAUSTED') || message.includes('429')) {
-          console.info('Resume analysis rate-limited (429).');
           return sendErrorResponse(429, `Gemini API rate limit (429): ${message}`);
         }
-        console.info('Resume analysis failed:', message.slice(0, 180));
         return sendErrorResponse(500, `Analysis failed: ${message}`);
       }
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Unexpected server error during resume analysis.';
-      if (message.includes('CUSTOM_GEMINI_API_KEY is not configured')) {
+      const message = extractServerErrorMessage(error, 'Unexpected server error during resume analysis.');
+      if (message.includes('Missing API Key')) {
         return res.status(500).json({
-          error: 'CUSTOM_GEMINI_API_KEY is not configured in the server environment. Please add your Gemini API key as CUSTOM_GEMINI_API_KEY in Settings > Secrets and reload the preview.',
+          error: 'Missing API Key: Please configure GEMINI_API_KEY in Settings > Secrets and reload the preview.',
         });
       }
-      console.error('Resume analysis setup error:', error);
       return res.status(500).json({
         error: `Analysis failed: ${message}`,
       });

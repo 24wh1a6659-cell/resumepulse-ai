@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
+import { formatErrorMessage } from '../utils/formatError';
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -18,16 +19,15 @@ export class ErrorBoundary extends React.Component<
     };
   }
 
-  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+  static getDerivedStateFromError(error: unknown): ErrorBoundaryState {
     return {
       hasError: true,
-      errorMessage: error?.message || 'An unexpected rendering error occurred.',
+      errorMessage: formatErrorMessage(error, 'An unexpected rendering error occurred.'),
     };
   }
 
-  override componentDidCatch(error: Error) {
-    // Keep error logging concise without noisy crashes
-    console.error('ResumePulse UI recovered from render error:', error?.message);
+  override componentDidCatch(error: Error, info: React.ErrorInfo) {
+    console.error('ResumePulse UI recovered from render error:', error, info);
   }
 
   private handleReset = () => {
@@ -37,8 +37,8 @@ export class ErrorBoundary extends React.Component<
   private handleClearAndReload = () => {
     try {
       localStorage.removeItem('resumepulse_history_v1');
-    } catch {
-      // Ignore storage errors
+    } catch (storageErr: unknown) {
+      console.error('Failed to clear local history during reload:', storageErr);
     }
     window.location.reload();
   };
